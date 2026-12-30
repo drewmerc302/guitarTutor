@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProp
 import { Button, TextLink } from "../design";
 import { Sheet, Toast } from "../parts";
 import { focusOf, noteMs, toastMs, useCommands, usePlay, usePractice, useShell, type Screen } from "../session";
+import { BestAsApp, useAppOffer } from "./BestAsApp";
 import { ScreenBoundary } from "./Boundary";
 import { InstallSteps } from "./InstallSteps";
 import { KeyList } from "./KeyList";
@@ -99,6 +100,7 @@ export function Shell(props: { readonly children: ReactNode; readonly route?: Sc
       <div data-part="app-kept" hidden={narrow} inert={narrow}>
         <Framed {...props} />
       </div>
+      <BestAsApp />
     </>
   );
 }
@@ -111,6 +113,7 @@ function Framed({ children, route, place: page }: { readonly children: ReactNode
   const { screen, layout } = state;
   /** The screen of the address: it is ahead of the session for a moment when the screen is changed. */
   const shown = route ?? screen;
+  const offered = useAppOffer();
   const bare = screen === "play" && stage;
   // One condition for the line and for what is said of it: Stage hides the line, so it is not announced there either.
   const restored = state.restored !== null && !bare && state.restored.screen === screen ? state.restored.text : null;
@@ -314,7 +317,8 @@ function Framed({ children, route, place: page }: { readonly children: ReactNode
       <Sheet open={open === "install"} onClose={close} title={TITLES.install} from="side">
         <InstallSteps />
       </Sheet>
-      <Upright off={layout === "narrow"} />
+      {/* One thing at a time: that it is best in landscape is said after that it is best as an app. */}
+      <Upright off={layout === "narrow" || offered} />
     </div>
   );
 }

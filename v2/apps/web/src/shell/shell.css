@@ -471,6 +471,96 @@ body:has(.shell) {
   fill: var(--op-now);
 }
 
+/* ---- Best as an app: once, on a phone or a tablet ---- */
+
+.shell-app {
+  box-sizing: border-box;
+  width: min(32rem, calc(100vw - 1.5rem));
+  max-height: calc(100dvh - 1.5rem);
+  margin: auto;
+  padding: calc(5 * var(--op-space));
+  overflow-y: auto;
+  border: var(--op-rule-heavy) solid var(--op-ink);
+  border-radius: var(--op-corner);
+  background: var(--op-paper);
+  color: var(--op-ink);
+  font-size: var(--op-type-18);
+  line-height: 1.4;
+}
+
+.shell-app::backdrop {
+  background: color-mix(in srgb, var(--op-shade) 50%, transparent);
+}
+
+.shell-app > * + * {
+  margin-top: calc(3 * var(--op-space));
+}
+
+.shell-app > p {
+  margin-bottom: 0;
+}
+
+.shell-app-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: calc(4 * var(--op-space));
+}
+
+.shell-app-head .op-button {
+  flex: none;
+}
+
+.shell-app-x {
+  width: 1.125rem;
+  height: 1.125rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 3;
+}
+
+.shell-app-picture {
+  display: block;
+  width: 100%;
+  max-width: 26rem;
+  margin-inline: auto;
+  fill: none;
+  stroke: var(--op-ink);
+  stroke-width: 2;
+}
+
+.shell-app-picture text {
+  fill: var(--op-ink);
+  stroke: none;
+  font: 800 17px / 1 var(--op-font-display);
+}
+
+.shell-app-picture .shell-app-quiet {
+  fill: var(--op-quiet);
+  stroke: none;
+}
+
+.shell-app-picture .shell-app-thin {
+  stroke-width: 1;
+}
+
+.shell-app-picture .shell-app-press {
+  fill: var(--op-now);
+}
+
+/* On its side a phone is low: the picture stands beside the words. */
+@media (max-height: 480px) and (min-width: 600px) {
+  .shell-app {
+    width: min(44rem, calc(100vw - 1.5rem));
+  }
+
+  .shell-app-picture {
+    float: right;
+    width: 48%;
+    margin: 0 0 0 calc(4 * var(--op-space));
+  }
+}
+
 /* ---- Inside the sheets ---- */
 
 .shell .shell-section + .shell-section {
@@ -571,18 +661,18 @@ body:has(.shell) {
   background: var(--op-ink);
 }
 
-.shell .shell-install {
+.op .shell-install {
   display: grid;
   gap: calc(5 * var(--op-space));
   font-size: var(--op-type-18);
   line-height: 1.45;
 }
 
-.shell .shell-install p {
+.op .shell-install p {
   margin: 0;
 }
 
-.shell .shell-install ol {
+.op .shell-install ol {
   display: grid;
   gap: calc(4 * var(--op-space));
   margin: 0;
@@ -591,19 +681,19 @@ body:has(.shell) {
   list-style: none;
 }
 
-.shell .shell-install li {
+.op .shell-install li {
   display: grid;
   grid-template-columns: 2.25rem minmax(0, 1fr);
   gap: calc(3 * var(--op-space));
   counter-increment: step;
 }
 
-.shell .shell-install li::before {
+.op .shell-install li::before {
   content: counter(step);
   font: 900 var(--op-type-36) / 1 var(--op-font-display);
 }
 
-.shell .shell-install-sign {
+.op .shell-install-sign {
   width: 1.4em;
   height: 1.4em;
   vertical-align: -0.35em;

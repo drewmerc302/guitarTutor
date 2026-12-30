@@ -45,6 +45,11 @@ function subscribe(listener: () => void): () => void {
 
 export const useInstallWay = (): InstallWay => useSyncExternalStore(subscribe, wayNow, () => null);
 
+const touched = (): boolean => window.matchMedia("(pointer: coarse)").matches;
+
+/** The way to install, on a phone or a tablet only: a computer has the room as it is. */
+export const useBestAsApp = (): InstallWay => useSyncExternalStore(subscribe, () => (touched() ? wayNow() : null), () => null);
+
 /** Has the browser ask the player. It can be told to once; it says so again when it can be told again. */
 export function askToInstall(): void {
   const asked = prompt;

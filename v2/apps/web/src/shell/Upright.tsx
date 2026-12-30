@@ -26,7 +26,7 @@ function follow(listener: () => void): () => void {
  * in landscape: Safari has no lock, and an app on the Home Screen is not given one either. It goes by itself when the tablet is
  * turned, and is back the next time it is upright. Its button is for a tablet that has to stand that way.
  */
-export function Upright({ off }: { /** A window too narrow for the app has a screen of its own that says so. */ readonly off: boolean }): ReactNode {
+export function Upright({ off }: { /** A window too narrow for the app has a screen of its own that says so, and another message goes first. */ readonly off: boolean }): ReactNode {
   const upright = useSyncExternalStore(follow, uprightNow, () => false);
   const [kept, setKept] = useState(false);
   if (kept && !upright) setKept(false);

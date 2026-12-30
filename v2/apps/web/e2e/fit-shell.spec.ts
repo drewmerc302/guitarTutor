@@ -131,6 +131,27 @@ test.describe("a tablet held upright", () => {
   });
 });
 
+test.describe("a phone or a tablet in a browser", () => {
+  test.use({ hasTouch: true, isMobile: true });
+  test("says once that it is best as an app, before anything about landscape, and never again after the X", async ({ page }) => {
+    // Only Safari on an iPhone or an iPad has this, and it is false in a browser.
+    await page.addInitScript(() => Object.defineProperty(navigator, "standalone", { value: false }));
+    const says = page.getByRole("dialog", { name: "Works best as an app" });
+    const upright = page.getByRole("dialog", { name: "Best viewed in landscape" });
+    await open(page, 820, 1180);
+    await expect(says).toBeVisible();
+    await expect(upright).toBeHidden();
+    await says.getByRole("button", { name: "All the steps" }).click();
+    await expect(says.getByRole("listitem")).toHaveCount(3);
+    await says.getByRole("button", { name: /^Close/ }).click();
+    await expect(says).toBeHidden();
+    await expect(upright).toBeVisible();
+    await open(page, 390, 844);
+    await expect(page.getByRole("heading", { name: "Turn your phone sideways" })).toBeVisible();
+    await expect(says).toBeHidden();
+  });
+});
+
 test("the scale follows a resize of the window", async ({ page }) => {
   await open(page, 1470, 830);
   expect(await scaleOf(page)).toBe(1);

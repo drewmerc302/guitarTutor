@@ -7,7 +7,7 @@ const SIGNS = {
   add: <path d="M3 3H21V21H3ZM12 7.5V16.5M7.5 12H16.5" />,
 } as const;
 
-function Sign({ of }: { readonly of: keyof typeof SIGNS }): ReactNode {
+export function Sign({ of }: { readonly of: keyof typeof SIGNS }): ReactNode {
   return (
     <svg className="shell-install-sign" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
       {SIGNS[of]}
