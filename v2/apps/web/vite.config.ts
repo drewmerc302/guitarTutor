@@ -21,7 +21,7 @@ const alias = Object.fromEntries(
  * What the shipped page may load: its own files and nothing else. `data:` is for the two small pictures in the
  * stylesheet. The dev server goes without, because Vite needs inline scripts there. A meta element does not reach
  * the import worker, and cannot say who may frame the page: a host that can send headers should send this as one too,
- * with `frame-ancestors 'none'` added.
+ * with `frame-ancestors 'none'` added. v2/vercel.json does, so a change here is a change there.
  */
 const POLICY = [
   "default-src 'none'",
