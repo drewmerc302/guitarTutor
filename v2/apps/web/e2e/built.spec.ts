@@ -49,6 +49,11 @@ async function watch(page: Page): Promise<string[]> {
   return heard;
 }
 
+test("the picture of the song moves on the page all practice starts from", async ({ page }) => {
+  await page.goto(`${base}/#/practice`);
+  await expect.poll(() => page.locator(".song-picture").evaluate((el) => el.getAnimations({ subtree: true }).filter((a) => a.playState === "running").length)).toBeGreaterThanOrEqual(7);
+});
+
 test("imports, plays, saves a copy and shows every screen with nothing refused", async ({ page }) => {
   const heard = await watch(page);
   const samples: string[] = [];

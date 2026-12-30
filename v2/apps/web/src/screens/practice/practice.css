@@ -2667,7 +2667,10 @@
 
 @media (prefers-reduced-motion: no-preference) {
   .op .song-picture:not([data-still]) :where(.song-roll, .song-now, .song-string[data-bend], .song-word) {
-    animation: 6s linear infinite;
+    /* Not the shorthand: without a name in it the minifier of the build writes `none`, and nothing moves. */
+    animation-duration: 6s;
+    animation-timing-function: linear;
+    animation-iteration-count: infinite;
   }
 
   .op .song-picture:not([data-still]) .song-roll {
