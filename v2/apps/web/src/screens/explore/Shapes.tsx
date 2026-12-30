@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, type CSSProperties, type ReactNode } from "
 import { ChordDiagram } from "../../parts";
 import { ScaleProblem } from "../practice/Problem";
 import { useWidth } from "./useMeasure";
-import { useCommands, usePractice, usePracticeBeat, usePracticeFrame, type ExploreCommands, type ExploreState } from "../../session";
+import { useCommands, usePractice, usePracticeBeat, usePracticeFrame, useShell, type ExploreCommands, type ExploreState } from "../../session";
 
 /** The pixels of 1 rem, which follow the reader's text size and the size of the app. */
 const rootSize = (): number => (typeof window === "undefined" ? 16 : parseFloat(getComputedStyle(document.documentElement).fontSize) || 16);
@@ -75,6 +75,7 @@ export function boxesHeight(rows: readonly { boxes: number }[], width: number, c
 function Boxes({ rows, marked, next, onPress, low, snug = false, inked = false, interval, children }: { rows: readonly Row[]; marked: number | null; /** The one that comes after the marked one, where that is worth a mark of its own. */ next?: number; onPress(index: number): void; low: boolean; /** Set close, with the name of a row before it: they share the page with a strumming pattern. */ snug?: boolean; /** The colors of the neck say something else than fingers: the boxes are in ink. */ inked?: boolean; /** The boxes are an interval, the root and this degree. */ interval?: string | undefined; children?: ReactNode }): ReactNode {
   const strip = useRef<HTMLDivElement>(null);
   const width = useWidth(strip, 1200);
+  const capo = useShell((s) => s.instrument.capo);
   // The marked shape may also be chosen on the neck, stepped to or played: its box is brought into view, inside the strip alone.
   useEffect(() => {
     const el = strip.current;
@@ -93,7 +94,7 @@ function Boxes({ rows, marked, next, onPress, low, snug = false, inked = false, 
         <li key={from + i} role="listitem">
           <button type="button" className="explore-shape" data-control="command" aria-pressed={from + i === marked} data-next={from + i === next ? "" : undefined} onClick={() => onPress(from + i)}>
             {caption === undefined ? null : <span className="explore-shape-caption">{caption}</span>}
-            <ChordDiagram vm={diagram} mode={inked ? "play" : "explore"} bare nameBeside placed {...(interval === undefined ? {} : { interval })} />
+            <ChordDiagram vm={diagram} mode={inked ? "play" : "explore"} bare nameBeside placed capo={capo} {...(interval === undefined ? {} : { interval })} />
           </button>
         </li>
       ))}

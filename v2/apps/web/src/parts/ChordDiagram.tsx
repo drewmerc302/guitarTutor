@@ -20,6 +20,8 @@ export interface ChordDiagramProps {
   nameBeside?: boolean;
   /** Finds the hand's place by itself: a number beside every fret, and the dots of the fretboard. */
   placed?: boolean;
+  /** The fret of the neck the capo is on: the frets are counted from it, and the dots of the fretboard stay where they are. */
+  capo?: number;
   /** The shape is an interval, the root and this degree: the dots say so, in the inks of the neck, open strings too. */
   interval?: string;
 }
@@ -48,7 +50,7 @@ const dotted = (fret: number): boolean => fret > 0 && DOTTED.has(fret % 12);
 /** From this row down a shape drawn from the nut is no longer read by counting the frets. */
 const DEEP_ROW = 4;
 
-export const ChordDiagram = memo(function ChordDiagram({ vm, size = "small", mode = "explore", bare = false, nameBeside = false, placed = false, interval }: ChordDiagramProps): ReactNode {
+export const ChordDiagram = memo(function ChordDiagram({ vm, size = "small", mode = "explore", bare = false, nameBeside = false, placed = false, capo = 0, interval }: ChordDiagramProps): ReactNode {
   const s = SIZES[size];
   // Beside the grid there is room for a base fret of two figures.
   const left = (placed ? 2.6 : 2.1) * s.text;
@@ -85,7 +87,7 @@ export const ChordDiagram = memo(function ChordDiagram({ vm, size = "small", mod
         </Wood>
       )}
       {frets.flatMap(({ row, fret }) =>
-        dotted(fret) ? (fret % 12 === 0 ? [0.3, 0.7] : [0.5]).map((at) => <circle key={`${String(row)}:${String(at)}`} data-part="inlay" cx={round(left + w * at)} cy={rowY(row)} r={round(s.r * 0.4)} fill={color.ink} fillOpacity={0.3} />) : [],
+        dotted(fret + capo) ? ((fret + capo) % 12 === 0 ? [0.3, 0.7] : [0.5]).map((at) => <circle key={`${String(row)}:${String(at)}`} data-part="inlay" cx={round(left + w * at)} cy={rowY(row)} r={round(s.r * 0.4)} fill={color.ink} fillOpacity={0.3} />) : [],
       )}
       {Array.from({ length: vm.rows + 1 }, (_, i) => {
         const nut = i === 0 && vm.baseFret <= 1;
@@ -112,7 +114,7 @@ export const ChordDiagram = memo(function ChordDiagram({ vm, size = "small", mod
         </Wood>
       )}
       {frets.map(({ row, fret }) => (
-        <Wood key={`n${String(row)}`} part="fret-number" x={left - s.r - 13} y={rowY(row)} px={s.text} weight={dotted(fret) ? 900 : 600} fill={dotted(fret) ? color.ink : color.faded} anchor="end">
+        <Wood key={`n${String(row)}`} part="fret-number" x={left - s.r - 13} y={rowY(row)} px={s.text} weight={dotted(fret + capo) ? 900 : 600} fill={dotted(fret + capo) ? color.ink : color.faded} anchor="end">
           {String(fret)}
         </Wood>
       ))}

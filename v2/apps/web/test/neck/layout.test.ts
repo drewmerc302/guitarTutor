@@ -31,6 +31,7 @@ import {
 } from "../../src/neck/layout";
 import { fmt, toPx } from "../../src/reference/geometry";
 import { leastHeight } from "../../src/neck/height";
+import { neckVM } from "@gt/viewmodels";
 import { bareNeck } from "./support/frames";
 
 /** Fret spaces in pixels, in fret order. */
@@ -137,6 +138,11 @@ describe("shownFretNumbers (DX-07)", () => {
       for (const f of frets) expect(INLAYS, `${String(lo)} to ${String(hi)} in ${String(width)}: fret ${String(f)}`).toContain(f);
       expect(frets).toContain(12);
     }
+    // With a capo on 2 the numbers stay with the dots: the octave of the neck is the tenth fret from the capo.
+    const neck = neckVM({ instrument: { tuning: [64, 59, 55, 50, 45, 40], capo: 2, frets: 22 }, viewport: { loFret: 0, hiFret: 22 }, orientation: "horizontal", handedness: "right" });
+    const frets = shownFretNumbers(neck, neckBox(neck, { width: 900, height: 300 })).map((n) => n.fret + 2);
+    expect(frets).toContain(12);
+    for (const f of frets) expect(INLAYS).toContain(f);
   });
 
   it("never draws two numbers that touch, from a cramped drawing to a roomy one", () => {

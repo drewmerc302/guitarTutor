@@ -1464,6 +1464,7 @@ export interface NeckNote extends Fretted {
 
 // @public
 export interface NeckVM {
+    capo: FretNumber;
     // (undocumented)
     fretNumbers: {
         fret: FretNumber;

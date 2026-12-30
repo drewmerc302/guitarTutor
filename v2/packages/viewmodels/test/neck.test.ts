@@ -96,4 +96,18 @@ describe("neckVM", () => {
     expect(neck.inlays.every((i) => i.at.length === (i.double ? 2 : 1))).toBe(true);
     expect(neck.fretNumbers.map((f) => f.label)).toEqual(["3", "4", "5", "6", "7", "8", "9"]);
   });
+
+  test("the dots stay on the frets of the neck with a capo on, while the frets are counted from it", () => {
+    const at = (capo: number): Record<number, boolean> => {
+      const neck = neckVM({ ...input(0, 24 - capo), instrument: { ...std(), capo, frets: 24 - capo } });
+      expect(neck.capo).toBe(capo);
+      expect(neck.fretNumbers[0]?.label).toBe("1");
+      return Object.fromEntries(neck.inlays.map((i) => [i.fret + capo, i.double]));
+    };
+    const { 3: third, ...above } = at(0);
+    expect(third).toBe(false);
+    expect(at(2)).toEqual({ 3: false, ...above });
+    // Under the capo itself there is nothing to see.
+    expect(at(3)).toEqual(above);
+  });
 });

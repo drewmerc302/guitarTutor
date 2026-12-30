@@ -237,6 +237,10 @@ describe("ChordDiagram", () => {
     expect(at(2)).toEqual({ numbers: ["2", "3", "4", "5"], dots: 2 });
     expect(at(10)).toEqual({ numbers: ["10", "11", "12", "13"], dots: 2 });
     expect(part(chord(), "inlay")).toHaveLength(0);
+    // A capo on 2: counted from it, the dots of frets 3 and 5 are on 1 and 3.
+    const capo = chord({ placed: true, capo: 2, vm: { ...BARRE, baseFret: 1, rows: 4 } });
+    expect(part(capo, "fret-number").map(words)).toEqual(["1", "2", "3", "4"]);
+    expect(part(capo, "inlay")).toHaveLength(2);
   });
 
   const DEEP: ChordDiagramVM = {

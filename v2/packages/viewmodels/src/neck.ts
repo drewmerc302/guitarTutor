@@ -15,6 +15,8 @@ import { deepFreeze } from "./util.js";
  * handedness `left`. The nut (or the capo, when one is set) and
  * the open-string column exist only when the window starts at fret 0; a window
  * starting at fret 1 shows the nut position as a plain wire on its edge.
+ * Frets are numbered from the capo, as tab counts them; the inlays are part of
+ * the neck and stay on its own frets, so a capo on 2 leaves a dot on 1, 3, 5, 7 and 10.
  * @public
  */
 export function neckVM(input: NeckInput): NeckVM {
@@ -39,9 +41,10 @@ export function neckVM(input: NeckInput): NeckVM {
   const fretNumbers = [];
   for (let f = Math.max(lo, 1); f <= hi; f++) {
     const centre = fretCentre(l, f);
-    if (DOUBLE_INLAYS.includes(f)) {
+    const onNeck = f + instrument.capo;
+    if (DOUBLE_INLAYS.includes(onNeck)) {
       inlays.push({ fret: f, double: true, at: [transform(l, centre, 1 / 3), transform(l, centre, 2 / 3)] });
-    } else if (SINGLE_INLAYS.includes(f)) {
+    } else if (SINGLE_INLAYS.includes(onNeck)) {
       inlays.push({ fret: f, double: false, at: [transform(l, centre, 0.5)] });
     }
     fretNumbers.push({ fret: f, label: String(f), at: transform(l, centre, 1) });
@@ -54,6 +57,7 @@ export function neckVM(input: NeckInput): NeckVM {
     handedness,
     strings,
     frets: { loFret: lo, hiFret: hi },
+    capo: instrument.capo,
     fretWires,
     stringLines,
     inlays,

@@ -126,9 +126,8 @@ const mixed = (a: Framing, b: Framing, t: number): Framing => ({
 
 /** The board over both windows. Only its frets and dots are drawn, so the tuning does not matter. */
 function boardOver(a: NeckVM, b: NeckVM): NeckVM {
-  const capo = [a, b].some((n) => n.nut?.kind === "capo") ? 1 : 0;
   return neckVM({
-    instrument: { tuning: a.stringLines.map(() => 0), capo, frets: LAST_WIRE },
+    instrument: { tuning: a.stringLines.map(() => 0), capo: b.capo, frets: LAST_WIRE },
     viewport: { loFret: Math.min(a.frets.loFret, b.frets.loFret), hiFret: Math.max(a.frets.hiFret, b.frets.hiFret) },
     orientation: b.orientation,
     handedness: b.handedness,
@@ -147,7 +146,8 @@ function continues(a: CameraView, b: CameraView): boolean {
     a.size.height === b.size.height &&
     a.neck.orientation === b.neck.orientation &&
     a.neck.handedness === b.neck.handedness &&
-    a.neck.strings === b.neck.strings
+    a.neck.strings === b.neck.strings &&
+    a.neck.capo === b.neck.capo
   );
 }
 

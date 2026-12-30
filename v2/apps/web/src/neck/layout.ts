@@ -123,9 +123,7 @@ export const FRET_NUMBER_PX = 24;
 const DIGIT_WIDTH = 0.5;
 /** Paper kept between two fret numbers. */
 const NUMBER_GAP = 6;
-/** The frets with an inlay: the ones that keep their numbers where the frets are too narrow for all of them (DX-07). */
-export const INLAY_FRETS: readonly number[] = [3, 5, 7, 9, 12, 15, 17, 19, 21, 24];
-/** Which inlay frets give way first where even they are too close: the octave and the ends of the board last. */
+/** The frets of the neck with an inlay, which keep their numbers where the frets are too narrow for all of them (DX-07): where even they are too close the first here stay, the octave and the ends of the board. */
 const KEEP_FIRST = [12, 24, 5, 7, 9, 3, 15, 17, 19, 21];
 
 /** Width of a fret number as drawn, in pixels of the drawing. */
@@ -145,11 +143,12 @@ export function shownFretNumbers(neck: NeckVM, box: Box, place: (p: Point) => Po
   const sorted = [...all].sort((a, b) => along(a) - along(b));
   if (sorted.every((n, i) => i === 0 || clear(sorted[i - 1] as (typeof sorted)[number], n))) return all;
   const kept: typeof all = [];
+  const inlaid = new Set<number>(neck.inlays.map((i) => i.fret));
   const rank = (fret: number): number => {
-    const at = KEEP_FIRST.indexOf(fret);
+    const at = KEEP_FIRST.indexOf(fret + neck.capo);
     return at < 0 ? KEEP_FIRST.length : at;
   };
-  for (const n of [...all].filter((m) => INLAY_FRETS.includes(m.fret)).sort((a, b) => rank(a.fret) - rank(b.fret))) if (kept.every((k) => clear(k, n))) kept.push(n);
+  for (const n of [...all].filter((m) => inlaid.has(m.fret)).sort((a, b) => rank(a.fret) - rank(b.fret))) if (kept.every((k) => clear(k, n))) kept.push(n);
   return all.filter((n) => kept.includes(n));
 }
 

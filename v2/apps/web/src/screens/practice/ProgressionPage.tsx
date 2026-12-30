@@ -2,7 +2,7 @@ import type { ChordQualityId, KeyMode, NoteName } from "@gt/contracts";
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Button, ChoiceButton, inertWhen, Select, Stepper, TextField, Tick, useDensity } from "../../design";
 import { ChordDiagram, Sheet } from "../../parts";
-import { BAND_STEP, MAX_BARS, useCommands, usePractice, usePracticeBeat, type Outcome, type ProgressionBox } from "../../session";
+import { BAND_STEP, MAX_BARS, useCommands, usePractice, usePracticeBeat, useShell, type Outcome, type ProgressionBox } from "../../session";
 import { Chip, RadioChips } from "../explore";
 import { DragMark, dropMark, useChordDrag, type ChordDrag } from "./chordDrag";
 import { Circle } from "./Circle";
@@ -692,6 +692,7 @@ function Boxes({ thin, progression, sounding, here, after, drag }: { readonly th
 /** What is set for one chord: how long it lasts, its shape, its place among the others. And the scales that fit it. */
 function EditBox({ box, index, boxes, onMoved, onRemove }: { readonly box: ProgressionBox; readonly index: number; readonly boxes: readonly ProgressionBox[]; readonly onMoved: (to: number) => void; readonly onRemove: () => void }): ReactNode {
   const { practice } = useCommands();
+  const capo = useShell((s) => s.instrument.capo);
   const say = useSay();
   const sayDone = useSayDone();
   const move = (by: -1 | 1): void => {
@@ -703,7 +704,7 @@ function EditBox({ box, index, boxes, onMoved, onRemove }: { readonly box: Progr
   };
   return (
     <div className="practice-prog-edit" data-part="edit-box">
-      {box.diagram === null ? null : <ChordDiagram vm={box.diagram} size="large" bare placed />}
+      {box.diagram === null ? null : <ChordDiagram vm={box.diagram} size="large" bare placed capo={capo} />}
       {box.shape === null ? null : (
         <div className="practice-prog-row">
           <Button onClick={() => practice.nextProgressionShape(index)}>Next shape</Button>

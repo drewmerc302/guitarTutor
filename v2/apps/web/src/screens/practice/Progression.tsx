@@ -2,7 +2,7 @@ import type { ChordDiagramVM } from "@gt/contracts";
 import { useEffect, useLayoutEffect, useRef, type ReactNode, type RefObject } from "react";
 import { Choice } from "../../design";
 import { ChordDiagram } from "../../parts";
-import { useCommands, usePractice, usePracticeBeat, type PracticeState } from "../../session";
+import { useCommands, usePractice, usePracticeBeat, useShell, type PracticeState } from "../../session";
 import { useSay } from "./Status";
 
 export type StrumProgression = NonNullable<PracticeState["strumming"]["progression"]>;
@@ -166,11 +166,12 @@ function useSlide(now: RefObject<HTMLElement | null>, next: RefObject<HTMLElemen
 
 /** A chord's diagram as large as the room it is given, its name beside it; or that this tuning has no way to play it. */
 export function Shape({ name, diagram }: { readonly name: string; readonly diagram: ChordDiagramVM | null }): ReactNode {
+  const capo = useShell((s) => s.instrument.capo);
   return diagram === null ? (
     <p className="practice-shape-none">{`${name} cannot be played in this tuning.`}</p>
   ) : (
     <div className="practice-shape">
-      <ChordDiagram vm={diagram} size="large" bare nameBeside placed />
+      <ChordDiagram vm={diagram} size="large" bare nameBeside placed capo={capo} />
     </div>
   );
 }

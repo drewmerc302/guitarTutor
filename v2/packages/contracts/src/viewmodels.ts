@@ -111,6 +111,8 @@ export interface NeckVM {
   handedness: Handedness;
   strings: number;
   frets: FretWindow;
+  /** The fret of the neck the capo is on, 0 without one. Frets are counted from it; the dots of the board stay where they are on the neck. */
+  capo: FretNumber;
   /** Tapering evenly toward the bridge when 12 or more frets are visible, uniform spacing otherwise. */
   fretWires: { fret: FretNumber; line: Segment }[];
   /** One per string; `string` 1 is the highest-pitched. */
