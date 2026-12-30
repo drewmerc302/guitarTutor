@@ -325,7 +325,7 @@ test.describe("lists", () => {
     await openApp(page);
     await preAdd(page, "Drop D.gp", fileOf("drop-d-capo2.gp"));
     await chooseFolder(page, await lessons());
-    await panel(page).getByRole("checkbox", { name: "Put them in a list" }).click();
+    await panel(page).getByRole("checkbox", { name: "Add every file from this import to a new list" }).click();
     await expect(panel(page).getByRole("textbox", { name: "Name of the list" })).toHaveValue("Lessons");
     await panel(page).getByRole("button", { name: "Add 2 files" }).click();
     await expect(page.getByRole("radio", { name: "Lessons 2" })).toBeChecked({ timeout: 60_000 });

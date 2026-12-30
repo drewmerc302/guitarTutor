@@ -212,7 +212,7 @@ export function Panel({ phase, onPick, onList, onAdd, onCancel, onStop }: PanelP
         {choices.length > 1 ? <Choice legend="What to add" options={choices.map((c) => ({ value: c, label: PICK_LABELS[c] }))} value={phase.pick} onChange={onPick} /> : null}
         {plan.add.length + plan.inLibrary === 0 ? null : (
           <div className="lib-folder-list">
-            <Check label="Put them in a list" checked={list !== null} onChange={(on) => onList(on ? folderName(phase.scan).slice(0, LIST_NAME_CHARS) : null)} />
+            <Check label="Add every file from this import to a new list" checked={list !== null} onChange={(on) => onList(on ? folderName(phase.scan).slice(0, LIST_NAME_CHARS) : null)} />
             {list === null ? null : <TextField label="Name of the list" value={list} maxLength={LIST_NAME_CHARS} autoComplete="off" onChange={onList} />}
           </div>
         )}
