@@ -366,7 +366,7 @@ test.describe("each kind of drill, playing", () => {
     await expect(part("Guitar")).toHaveAttribute("aria-pressed", "false");
   });
 
-  test("a chord is dragged in among the boxes, beside the same chord it makes that one longer, and a box is dragged to another place", async ({ page }) => {
+  test("a chord is dragged in among the boxes, a press on the same chord adds a box that stands out, and a box is dragged to another place and made longer", async ({ page }) => {
     await openPractice(page);
     await pick(page, "Progression");
     const boxes = page.locator(".practice-box");
@@ -384,9 +384,17 @@ test.describe("each kind of drill, playing", () => {
     await drag(page.getByRole("button", { name: "Add F#m, vi" }), boxes.nth(1), "left");
     await expect.poll(names).toEqual(["A 1", "F#m 1", "D 1", "E 1"]);
     await drag(page.getByRole("button", { name: "Add A, I" }), boxes.nth(0), "right");
-    await expect.poll(names).toEqual(["A 2", "F#m 1", "D 1", "E 1"]);
-    await drag(boxes.nth(1), boxes.nth(3), "right");
-    await expect.poll(names).toEqual(["A 2", "D 1", "E 1", "F#m 1"]);
+    await expect.poll(names).toEqual(["A 1", "A 1", "F#m 1", "D 1", "E 1"]);
+    await drag(boxes.nth(2), boxes.nth(4), "right");
+    await expect.poll(names).toEqual(["A 1", "A 1", "D 1", "E 1", "F#m 1"]);
+    for (const at of [5, 6]) {
+      await page.getByRole("button", { name: "Add F#m, vi" }).click();
+      await expect(boxes).toHaveCount(at + 1);
+      await expect(boxes.nth(at)).toHaveAttribute("data-added", "");
+    }
+    await page.getByRole("button", { name: "Add a bar to A, box 1" }).click();
+    await expect(boxes.nth(0)).toContainText("2 bars");
+    await expect.poll(names).toEqual(["A 2", "A 1", "D 1", "E 1", "F#m 1", "F#m 1", "F#m 1"]);
     // Letting go is not also a press on the box: nothing plays.
     await expect(start(page)).toBeVisible();
     await expect(page.locator("[data-part=drill-name]")).toHaveText("Your progression");

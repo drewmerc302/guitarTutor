@@ -1106,20 +1106,33 @@
   left: auto;
 }
 
-.op .practice-box[data-drop="join"] {
-  box-shadow: inset 0 0 0 5px var(--op-go);
+/* One that was just added stands out for a moment, so that a press on a chord is seen to do something wherever the box is. */
+.op .practice-box[data-added] {
+  animation: practice-added 1.4s ease-out;
 }
 
-.op .practice-box-join {
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  padding: var(--op-space) calc(3 * var(--op-space));
-  background: var(--op-go);
-  color: var(--op-go-ink);
-  font: 700 1.125rem / 1.3 var(--op-font-text);
-  white-space: nowrap;
-  transform: translate(-50%, -50%);
+@keyframes practice-added {
+  from {
+    background: var(--op-now);
+    box-shadow: inset 0 0 0 6px var(--op-ink);
+    transform: scale(1.08);
+  }
+
+  18% {
+    transform: scale(1);
+  }
+
+  70% {
+    background: var(--op-now);
+    box-shadow: inset 0 0 0 6px var(--op-ink);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .op .practice-box[data-added] {
+    background: var(--op-now);
+    animation: none;
+  }
 }
 
 .op .practice-box-first[data-drop] {
@@ -1141,8 +1154,11 @@
   pointer-events: none;
 }
 
+/* Beside the shape, where nothing else is. */
 .op .practice-box-grip {
-  flex: none;
+  position: absolute;
+  top: 50%;
+  left: calc(2 * var(--op-space));
   width: 8px;
   height: 14px;
   fill: currentcolor;
@@ -1210,10 +1226,10 @@
 .op .practice-box[data-at="start"] .practice-box-tag {
   top: auto;
   right: calc(2.5 * var(--op-space));
-  bottom: 2.5rem;
+  bottom: 2.25rem;
 }
 
-.op .practice-box :is(.practice-box-remove, .practice-box-edit) {
+.op .practice-box :is(.practice-box-remove, .practice-box-edit, .practice-box-bar) {
   display: grid;
   place-items: center;
   min-width: 1.75rem;
@@ -1237,7 +1253,7 @@
   visibility: hidden;
 }
 
-.op .practice-box :is(.practice-box-remove, .practice-box-edit):hover {
+.op .practice-box :is(.practice-box-remove, .practice-box-edit, .practice-box-bar:not([aria-disabled])):hover {
   background: var(--op-ink);
   color: var(--op-paper);
 }
@@ -1262,12 +1278,39 @@
   font-size: var(--op-type-15);
 }
 
+/* How long the box lasts, a bar less and a bar more on either side of it. */
 .op .practice-box-foot {
   display: flex;
   flex: none;
   align-items: center;
-  gap: calc(1.5 * var(--op-space));
-  height: 1.5rem;
+  gap: 3px;
+  height: 1.75rem;
+  margin: 0 calc(-1.5 * var(--op-space)) calc(-1 * var(--op-space)) calc(-1 * var(--op-space));
+}
+
+.op .practice-box .practice-box-bar {
+  border: var(--op-rule-edge) solid var(--op-ink);
+  border-radius: var(--op-corner);
+  background: var(--op-paper);
+  color: var(--op-ink);
+  font-size: 1.125rem;
+}
+
+.op .practice-box .practice-box-bar[aria-disabled] {
+  border-style: dashed;
+  border-color: var(--op-faded);
+  color: var(--op-quiet);
+  cursor: default;
+}
+
+.op .practice-box-lasts {
+  display: grid;
+  flex: 1 1 0;
+  gap: 3px;
+  min-width: 0;
+  font: 700 0.875rem / 1 var(--op-font-text);
+  text-align: center;
+  white-space: nowrap;
 }
 
 .op .practice-box-foot > button {
@@ -1276,15 +1319,14 @@
 
 .op .practice-box-bars {
   display: flex;
-  flex: 1 1 0;
-  gap: 3px;
+  gap: 2px;
 }
 
 .op .practice-box-bars > span {
   flex: 1 1 0;
   box-sizing: border-box;
-  height: 0.5rem;
-  border: 1.5px solid var(--op-ink);
+  height: 0.4375rem;
+  border: 1px solid var(--op-ink);
 }
 
 .op .practice-box-bars > [data-done] {
@@ -1340,18 +1382,27 @@
   height: 14rem;
 }
 
-.op .explore[data-density="touch"] .practice-box :is(.practice-box-remove, .practice-box-edit) {
+.op .explore[data-density="touch"] .practice-box :is(.practice-box-edit, .practice-box-bar) {
   min-width: 2.75rem;
   height: 2.75rem;
 }
 
-.op .explore[data-density="touch"] .practice-box-remove {
+.op .explore[data-density="touch"] .practice-box-edit {
+  position: absolute;
   top: 0;
   right: 0;
 }
 
+.op .explore[data-density="touch"] .practice-chart[data-running] .practice-box-edit {
+  visibility: hidden;
+}
+
 .op .explore[data-density="touch"] .practice-box-foot {
-  height: 2.5rem;
+  height: 2.75rem;
+}
+
+.op .explore[data-density="touch"] .practice-box[data-at="start"] .practice-box-tag {
+  bottom: 3.125rem;
 }
 
 .op .explore[data-density="touch"] .practice-box-head {
@@ -3160,23 +3211,5 @@
 
 /* Low enough that the neck has its place under them, playing or not. */
 .op .explore[data-thin] :is(.practice-box, .practice-box-next, .practice-box-first) {
-  height: 11rem;
-}
-
-.op .explore[data-thin] .practice-box-edit {
-  position: absolute;
-  top: 0;
-  right: 0;
-}
-
-.op .explore[data-thin] .practice-chart[data-running] .practice-box-edit {
-  visibility: hidden;
-}
-
-.op .explore[data-thin] .practice-box[data-at="start"] .practice-box-tag {
-  bottom: 1.625rem;
-}
-
-.op .explore[data-thin] .practice-box-foot {
-  height: 0.75rem;
+  height: 12rem;
 }

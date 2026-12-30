@@ -1,7 +1,7 @@
 /**
  * Chords dragged on the page of the progressions: a box to another place, or a chord of the key in among the boxes. A
  * mouse drags at once; a finger holds still for a moment first, for a finger that moves is scrolling. Nothing moves
- * until the chord is let go: a bar shows where it will be, or, beside the same chord, the box that grows.
+ * until the chord is let go: a bar shows where it will be.
  */
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from "react";
@@ -169,18 +169,10 @@ export function DragMark({ drag }: { readonly drag: ChordDrag }): ReactNode {
   );
 }
 
-/** How a box shows that the dragged chord goes before or after it, or that it becomes one with it and lasts so many bars. */
-export type DropMark = { side: "before" | "after" } | { side: "join"; bars: number };
-
-/** Where the mark of the drop is, for the boxes as they are; none where letting go changes nothing. */
-export function dropMark(boxes: readonly { name: string; bars: number }[], now: ChordDrag["now"]): { at: number; mark: DropMark } | null {
-  if (now === null || now.gap === null || boxes.length === 0) return null;
+/** The box that shows where the dragged chord goes, before or after it, among so many of them; none where letting go changes nothing. */
+export function dropMark(boxes: number, now: ChordDrag["now"]): { at: number; side: "before" | "after" } | null {
+  if (now === null || now.gap === null || boxes === 0) return null;
   const { chord, gap } = now;
   if (chord.box !== null && (gap === chord.box || gap === chord.box + 1)) return null;
-  const bars = chord.box === null ? 1 : (boxes[chord.box]?.bars ?? 1);
-  for (const at of [gap - 1, gap]) {
-    const beside = boxes[at];
-    if (beside !== undefined && beside.name === chord.name) return { at, mark: { side: "join", bars: beside.bars + bars } };
-  }
-  return gap < boxes.length ? { at: gap, mark: { side: "before" } } : { at: gap - 1, mark: { side: "after" } };
+  return gap < boxes ? { at: gap, side: "before" } : { at: gap - 1, side: "after" };
 }

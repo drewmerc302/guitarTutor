@@ -50,6 +50,8 @@ describe("the plain look", () => {
       "screens/practice/practice.css: practice-arm-light",
       "screens/practice/practice.css: practice-arm-right",
       "screens/practice/practice.css: practice-arm-jump",
+      // A chord that was just added to a progression.
+      "screens/practice/practice.css: practice-added",
       // The chord up next, in the last beats before it.
       "screens/practice/practice.css: practice-flash",
       // The picture of a song playing along, over the drills: what the app is for, as it looks while the music goes.

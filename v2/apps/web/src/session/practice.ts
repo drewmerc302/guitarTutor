@@ -533,7 +533,9 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
     const start = slots.find((s) => (at += s.bars) > strumFrom);
     own = { key: strumOwnKey, slots: change(slots) };
     strumProgressionId = OWN;
-    const now = start === undefined ? -1 : own.slots.indexOf(start);
+    // A box that was changed where it stands is a new one in its place.
+    const same = start === undefined ? -1 : own.slots.indexOf(start);
+    const now = same < 0 && start !== undefined && own.slots.length === slots.length ? slots.indexOf(start) : same;
     strumFrom = now < 1 ? 0 : totalBars(own.slots.slice(0, now));
     keepStrum();
     const words = said ?? (replaces ? "This takes the place of the progression you had" : null);
@@ -546,6 +548,12 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
     remember();
     restrum();
     done();
+  }
+
+  function tooLong(): Outcome {
+    const words = `A progression has at most ${String(MAX_TOTAL)} bars.`;
+    core.showToast(words);
+    return refuse("too-many-chords", words);
   }
 
   /** The list gone round so that it begins with the item at `first`. */
@@ -2273,15 +2281,11 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
     addProgressionChord(name, at) {
       const chord = chordOf(name);
       if (chord === undefined) return refuse("unknown-chord", `"${name.slice(0, 20)}" is not a chord the app knows. Write it like Am7.`);
-      if (totalBars(strumChords().slots) >= MAX_TOTAL) {
-        const words = `A progression has at most ${String(MAX_TOTAL)} bars.`;
-        core.showToast(words);
-        return refuse("too-many-chords", words);
-      }
-      changeOwn((slots) => joined([...slots.slice(0, at), { chord, bars: 1, voicing: null }, ...(at === undefined ? [] : slots.slice(at))]));
+      if (totalBars(strumChords().slots) >= MAX_TOTAL) return tooLong();
+      changeOwn((slots) => [...slots.slice(0, at), { chord, bars: 1, voicing: null }, ...(at === undefined ? [] : slots.slice(at))]);
       return OK;
     },
-    removeProgressionChord: (box) => changeOwn((slots) => joined(slots.filter((_, i) => i !== box))),
+    removeProgressionChord: (box) => changeOwn((slots) => slots.filter((_, i) => i !== box)),
     moveProgressionChord(box, to) {
       const { length } = strumChords().slots;
       if (box !== to && box >= 0 && box < length && to >= 0 && to < length) changeOwn((slots) => moved(slots, box, to));
@@ -2290,7 +2294,7 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
       const { slots } = strumChords();
       const slot = slots[box];
       if (slot === undefined || !Number.isInteger(bars) || bars < 1 || bars > Math.max(MAX_BARS, slot.bars)) return refuse("no-such-bars", `A chord lasts 1 to ${String(MAX_BARS)} bars.`);
-      if (totalBars(slots) - slot.bars + bars > MAX_TOTAL) return refuse("too-many-chords", `A progression has at most ${String(MAX_TOTAL)} bars.`);
+      if (totalBars(slots) - slot.bars + bars > MAX_TOTAL) return tooLong();
       changeOwn((all) => all.map((s, i) => (i === box ? { ...s, bars } : s)));
       return OK;
     },

@@ -98,7 +98,7 @@ export interface OwnProgression {
 /** Nothing yet, in a key whose chords are nearly all open ones. */
 export const NO_PROGRESSION: OwnProgression = { key: { tonic: { letter: "G", accidental: 0 }, mode: "ionian" }, slots: [] };
 
-/** The same chord twice in a row is one that lasts longer. */
+/** For chords that are written bar by bar: the same one twice in a row is one box that lasts longer. The player's own boxes stay as they were put. */
 export function joined(slots: readonly Slot[]): Slot[] {
   const out: Slot[] = [];
   for (const slot of slots) {
@@ -116,7 +116,7 @@ export function moved(slots: readonly Slot[], from: number, to: number): Slot[] 
   const slot = slots[from];
   if (slot === undefined) return [...slots];
   const rest = slots.filter((_, i) => i !== from);
-  return joined([...rest.slice(0, to), slot, ...rest.slice(to)]);
+  return [...rest.slice(0, to), slot, ...rest.slice(to)];
 }
 
 /**

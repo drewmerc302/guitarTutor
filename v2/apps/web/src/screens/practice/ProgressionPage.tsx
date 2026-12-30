@@ -1,6 +1,6 @@
 import type { ChordQualityId, KeyMode, NoteName } from "@gt/contracts";
-import { useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { Button, ChoiceButton, Select, Stepper, TextField, Tick } from "../../design";
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { Button, ChoiceButton, Select, Stepper, TextField, Tick, useDensity } from "../../design";
 import { ChordDiagram, Sheet } from "../../parts";
 import { BAND_STEP, useCommands, usePractice, usePracticeBeat, type Outcome, type ProgressionBox } from "../../session";
 import { Chip, RadioChips } from "../explore";
@@ -19,11 +19,17 @@ const pitch = (n: NoteName): number => ((SEMITONES[n.letter] ?? 0) + n.accidenta
 const barsWords = (n: number): string => `${String(n)} bar${n === 1 ? "" : "s"}`;
 const sameNote = (a: NoteName, b: NoteName): boolean => a.letter === b.letter && a.accidental === b.accidental;
 
+/** As many bars as one box can be made to last. */
+const MAX_BOX_BARS = 16;
+
 /** The two modes that have a button of their own. The others are beside the circle of fifths. */
 const PLAIN: readonly { mode: KeyMode; label: string }[] = [
   { mode: "ionian", label: "Major" },
   { mode: "aeolian", label: "Minor" },
 ];
+
+/** A button that does nothing now keeps its place and its focus, and says that it is off. */
+const inertWhen = (off: boolean, onClick: () => void): { "aria-disabled"?: true; onClick?: () => void } => (off ? { "aria-disabled": true } : { onClick });
 
 /** Adds a chord and says so; a refusal is given back. */
 function useAdd(): (name: string) => Outcome {
@@ -502,13 +508,38 @@ function Grip(): ReactNode {
   );
 }
 
-/** A box for each chord, and after the last of the player's own a place for the next one. */
+/** How long a box that was just added stands out, in milliseconds. */
+const ADDED_MS = 1400;
+
+/** The box that was added last, for as long as it stands out: found by the boxes there were before it, whoever added it. */
+function useAdded(boxes: readonly ProgressionBox[]): number | null {
+  const [added, setAdded] = useState<{ at: number } | null>(null);
+  const [was, setWas] = useState(boxes);
+  if (was !== boxes) {
+    setWas(boxes);
+    if (boxes.length === was.length + 1) {
+      const first = boxes.findIndex((b, i) => b.name !== was[i]?.name);
+      const one = boxes.every((b, i) => i === first || b.name === was[i > first ? i - 1 : i]?.name);
+      setAdded(one ? { at: first } : null);
+    } else if (boxes.length !== was.length) setAdded(null);
+  }
+  useEffect(() => {
+    if (added === null) return;
+    const timer = window.setTimeout(() => setAdded(null), ADDED_MS);
+    return () => window.clearTimeout(timer);
+  }, [added]);
+  return added?.at ?? null;
+}
+
+/** A box for each chord, with how many bars it lasts under it, and after the last of the player's own a place for the next one. */
 function Boxes({ thin, progression, sounding, here, after, drag }: { readonly thin: boolean; readonly progression: StrumProgression; readonly sounding: number | null; readonly here: number; readonly after: number; readonly drag: ChordDrag }): ReactNode {
   const { practice } = useCommands();
   const say = useSay();
   const { boxes, startAt } = progression;
   const { lane } = drag;
-  const drop = dropMark(boxes, drag.now);
+  const touch = useDensity() === "touch";
+  const added = useAdded(boxes);
+  const drop = dropMark(boxes.length, drag.now);
   const running = usePractice((s) => s.playing !== null);
   /** The box whose sheet is open. */
   const [editing, setEditing] = useState<number | null>(null);
@@ -518,13 +549,21 @@ function Boxes({ thin, progression, sounding, here, after, drag }: { readonly th
     const want = focus.current;
     if (want === null) return;
     focus.current = null;
-    const left = lane.current?.querySelectorAll<HTMLElement>(thin ? ".practice-box-edit" : ".practice-box-remove");
+    const left = lane.current?.querySelectorAll<HTMLElement>(touch ? ".practice-box-edit" : ".practice-box-remove");
     (left?.[Math.min(want, left.length - 1)] ?? document.querySelector<HTMLElement>('[data-part="palette"] button, select[data-part="palette"]'))?.focus();
-  }, [boxes, lane, thin]);
+  }, [boxes, lane, touch]);
+  // A box that comes out of sight is brought into it.
+  useEffect(() => {
+    if (added !== null) lane.current?.querySelectorAll(".practice-box")[added]?.scrollIntoView({ block: "nearest" });
+  }, [added, lane]);
   const remove = (i: number): void => {
     focus.current = i;
     say(`Removed ${boxes[i]?.name ?? ""}`);
     practice.removeProgressionChord(i);
+  };
+  const last = (i: number, bars: number): void => {
+    const r = practice.setProgressionBars(i, bars);
+    say(r.ok ? `${boxes[i]?.name ?? ""}, ${barsWords(bars)}` : r.message);
   };
   const edited = editing === null ? undefined : boxes[editing];
   const edit = (i: number, name: string): ReactNode => (
@@ -543,7 +582,8 @@ function Boxes({ thin, progression, sounding, here, after, drag }: { readonly th
               className="practice-box"
               data-at={place}
               data-dragged={drag.now?.chord.box === i ? "" : undefined}
-              data-drop={drop?.at === i ? drop.mark.side : undefined}
+              data-drop={drop?.at === i ? drop.side : undefined}
+              data-added={added === i ? "" : undefined}
               aria-current={place === "now" ? "step" : undefined}
             >
               <button
@@ -569,8 +609,8 @@ function Boxes({ thin, progression, sounding, here, after, drag }: { readonly th
                   </span>
                 )}
               </p>
-              {/* Lower boxes have one button, in the corner: a box is taken out where it is edited. */}
-              {thin ? (
+              {/* A finger has one large button in the corner: a box is taken out where it is edited. */}
+              {touch ? (
                 edit(i, box.name)
               ) : (
                 <button type="button" className="practice-box-remove" aria-label={`Remove ${box.name}, box ${String(i + 1)}`} onClick={() => remove(i)}>
@@ -584,19 +624,23 @@ function Boxes({ thin, progression, sounding, here, after, drag }: { readonly th
                   <ChordDiagram vm={box.diagram} bare nameBeside />
                 </div>
               )}
-              {drop?.at === i && drop.mark.side === "join" ? (
-                <span className="practice-box-join" data-part="join">
-                  {barsWords(drop.mark.bars)}
-                </span>
-              ) : null}
+              <Grip />
               <div className="practice-box-foot">
-                <Grip />
-                <span className="practice-box-bars" data-part="bars" role="img" aria-label={barsWords(box.bars)}>
-                  {Array.from({ length: box.bars }, (_, bar) => (
-                    <span key={bar} data-done={place === "now" && sounding !== null && box.from + bar <= sounding ? "" : undefined} />
-                  ))}
+                <button type="button" className="practice-box-bar" aria-label={`Take a bar from ${box.name}, box ${String(i + 1)}`} {...inertWhen(box.bars <= 1, () => last(i, box.bars - 1))}>
+                  <span aria-hidden="true">{"\u2212"}</span>
+                </button>
+                <span className="practice-box-lasts">
+                  {barsWords(box.bars)}
+                  <span className="practice-box-bars" data-part="bars" aria-hidden="true">
+                    {Array.from({ length: box.bars }, (_, bar) => (
+                      <span key={bar} data-done={place === "now" && sounding !== null && box.from + bar <= sounding ? "" : undefined} />
+                    ))}
+                  </span>
                 </span>
-                {thin ? null : edit(i, box.name)}
+                <button type="button" className="practice-box-bar" aria-label={`Add a bar to ${box.name}, box ${String(i + 1)}`} {...inertWhen(box.bars >= MAX_BOX_BARS, () => last(i, box.bars + 1))}>
+                  <span aria-hidden="true">+</span>
+                </button>
+                {touch ? null : edit(i, box.name)}
               </div>
             </li>
           );
@@ -632,14 +676,6 @@ function Boxes({ thin, progression, sounding, here, after, drag }: { readonly th
   );
 }
 
-/** Where the box ends up when it is put at `to`: beside the same chord it becomes one with it. */
-function placeAfter(boxes: readonly ProgressionBox[], from: number, to: number): number {
-  const rest = boxes.filter((_, i) => i !== from);
-  // The two that were on either side of it may be one chord now, and count as one place less before it.
-  const closed = rest[from - 1] !== undefined && rest[from - 1]?.name === rest[from]?.name && to > from ? 1 : 0;
-  return Math.max(0, to - closed - (rest[to - 1]?.name === boxes[from]?.name ? 1 : 0));
-}
-
 /** What is set for one chord: how long it lasts, its shape, its place among the others. And the scales that fit it. */
 function EditBox({ box, index, boxes, onMoved, onRemove }: { readonly box: ProgressionBox; readonly index: number; readonly boxes: readonly ProgressionBox[]; readonly onMoved: (to: number) => void; readonly onRemove: () => void }): ReactNode {
   const { practice } = useCommands();
@@ -649,7 +685,7 @@ function EditBox({ box, index, boxes, onMoved, onRemove }: { readonly box: Progr
     if (to < 0 || to >= boxes.length) return;
     practice.moveProgressionChord(index, to);
     say(`${box.name}, now ${String(to + 1)} of ${String(boxes.length)}`);
-    onMoved(placeAfter(boxes, index, to));
+    onMoved(to);
   };
   return (
     <div className="practice-prog-edit" data-part="edit-box">
@@ -664,7 +700,7 @@ function EditBox({ box, index, boxes, onMoved, onRemove }: { readonly box: Progr
         label="How long it lasts"
         value={box.bars}
         min={1}
-        max={Math.max(16, box.bars)}
+        max={Math.max(MAX_BOX_BARS, box.bars)}
         step={1}
         format={barsWords}
         onChange={(bars) => {
