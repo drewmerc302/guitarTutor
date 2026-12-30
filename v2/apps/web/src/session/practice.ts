@@ -1860,7 +1860,7 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
     const strummed = sounding.at === "strumming";
     const grid = gridOf();
     const patterns = memo("patterns", [items], () =>
-      PRESETS.map((p) => ({ id: p.id, name: p.name, level: p.level, done: Object.hasOwn(items, strumKey(p.id)) })),
+      PRESETS.map((p) => ({ id: p.id, name: p.name, level: p.level, done: Object.hasOwn(items, strumKey(p.id)), meter: p.meter.join("/"), slotsPerBeat: p.slotsPerBeat, slots: strumGridVM(patternOf(p), null).slots })),
     );
     const pattern = patternNow().id;
     const progression = progressionState();

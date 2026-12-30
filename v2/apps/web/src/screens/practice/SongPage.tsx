@@ -6,11 +6,11 @@ import { Sheet, usePopup } from "../../parts";
 import { chordOfBar, partsByBar, useCommands, usePractice, usePracticeBeat, useShell, type SongSheetState } from "../../session";
 import { BarField, COUNT_IN, COUNT_IN_WORDS, mapHeight, mapRoom, MapView, namesRoom, SpeedField, Title, useDock, useRestOfWindow, useRoomInRow, WordsOrTab, type BarPlace } from "../play";
 import { TuningReadout } from "../setup";
-import { PatternList } from "./HowToPlay";
 import { Notes } from "./Notes";
 import { ChordSaid, ProgressionLane, type StrumProgression } from "./Progression";
 import { Song } from "./Song";
 import { useSay } from "./Status";
+import { StrumField } from "./StrumField";
 import { Extras, FASTEST, SLOWEST, TapButton, Tempo } from "./Transport";
 import { useShort } from "./useWidth";
 
@@ -217,7 +217,7 @@ function SongBar({ progression, song }: SongProps): ReactNode {
           </>
         )}
       </SpeedField>
-      <StrumField pattern={pattern} />
+      <StrumField row />
       <PopField caption="Chords" value={chords} name="How the chords are played" part="chords">
         <ProgressionLane progression={progression} />
       </PopField>
@@ -226,22 +226,10 @@ function SongBar({ progression, song }: SongProps): ReactNode {
   );
 }
 
-/** A field of the row whose choices are in a box over it. Escape or a press outside closes it, and so does a press on a row of its list with `closes`. */
-function PopField({ caption, value, name, part, closes = false, children }: { readonly caption: string; readonly value: string; readonly name: string; readonly part: string; readonly closes?: boolean; readonly children: ReactNode }): ReactNode {
+/** A field of the row whose choices are in a box over it. Escape or a press outside closes it. */
+function PopField({ caption, value, name, part, children }: { readonly caption: string; readonly value: string; readonly name: string; readonly part: string; readonly children: ReactNode }): ReactNode {
   const id = useId();
-  const { open, setOpen, box, field, pop, close } = usePopup((shown) => (shown.querySelector<HTMLElement>("input:checked") ?? shown.querySelector<HTMLElement>("input, select, button"))?.focus());
-  useEffect(() => {
-    const list = pop.current;
-    if (!closes || !open || list === null) return;
-    // A pointer's press and not the arrow keys, which move through the list; after it has done its work on the box under the name.
-    const press = (e: MouseEvent): void => {
-      if (e.detail === 0 || !(e.target instanceof Element) || e.target.closest("label") === null) return;
-      window.setTimeout(close);
-    };
-    list.addEventListener("click", press);
-    return () => list.removeEventListener("click", press);
-    // `close` does the same whichever drawing it is of.
-  }, [closes, open, pop]);
+  const { open, setOpen, box, field, pop } = usePopup((shown) => (shown.querySelector<HTMLElement>("input:checked") ?? shown.querySelector<HTMLElement>("input, select, button"))?.focus());
   return (
     <div ref={box} className="song-field" data-part={part}>
       <FieldButton ref={field} caption={caption} value={value} aria-label={`${caption}: ${value}`} aria-expanded={open} aria-controls={id} onClick={() => setOpen((o) => !o)} />
@@ -249,23 +237,6 @@ function PopField({ caption, value, name, part, closes = false, children }: { re
         {open ? children : null}
       </div>
     </div>
-  );
-}
-
-/** The strumming pattern: every one there is, easiest first. A press on one picks it and closes the list; the arrow keys move through them and leave it open. */
-function StrumField({ pattern }: { readonly pattern: string }): ReactNode {
-  const patterns = usePractice((s) => s.strumming.patterns);
-  const patternId = usePractice((s) => s.strumming.patternId);
-  return (
-    <PopField
-      caption="Strum"
-      value={pattern}
-      name="Strumming pattern"
-      part="strum"
-      closes
-    >
-      <PatternList patterns={patterns} patternId={patternId} />
-    </PopField>
   );
 }
 

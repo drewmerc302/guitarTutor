@@ -1,9 +1,10 @@
 import type { AccentRule, ExerciseDirection, ExercisePattern, ExerciseRhythm, PickingStyle } from "@gt/contracts";
-import { memo, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { Choice, FieldButton, Select, Tick, Toggle, useLists } from "../../design";
+import { useRef, useState, type ReactNode } from "react";
+import { Choice, FieldButton, Select, Toggle, useLists } from "../../design";
 import { Sheet } from "../../parts";
-import { useCommands, useExplore, usePractice, type PracticeState } from "../../session";
+import { useCommands, useExplore, usePractice } from "../../session";
 import { ChordSaid } from "./Progression";
+import { StrumField } from "./StrumField";
 import { ACCENT_LABELS, DIRECTION_LABELS, PATTERN_LABELS, RHYTHM_LABELS } from "./words";
 
 /** The options of a picker, in the order of its label table. */
@@ -81,9 +82,7 @@ function RhythmField({ value, onChange }: { readonly value: ExerciseRhythm; read
   );
 }
 
-type Patterns = PracticeState["strumming"]["patterns"];
-
-/** The strumming patterns, and what goes with the one chosen. `spoken` offers to say the chords of the progression as they change. */
+/** The strumming pattern, and what goes with it. `spoken` offers to say the chords of the progression as they change. */
 export function StrumHow({ spoken = false }: { readonly spoken?: boolean }): ReactNode {
   const { patternId, patterns, progression } = usePractice((s) => s.strumming);
   const { practice } = useCommands();
@@ -92,16 +91,7 @@ export function StrumHow({ spoken = false }: { readonly spoken?: boolean }): Rea
   const lists = useLists();
   return (
     <div className="practice-form" data-part="strum-how">
-      {lists ? (
-        <Select
-          label="Strum"
-          options={patterns.map((p) => ({ value: p.id, label: p.done ? `${p.name}, can play this` : p.name, group: `Level ${String(p.level)}` }))}
-          value={patternId}
-          onChange={practice.setPattern}
-        />
-      ) : (
-        <PatternList patterns={patterns} patternId={patternId} />
-      )}
+      <StrumField />
       {current === undefined ? null : <Toggle label="I can play this" checked={current.done} onChange={() => practice.toggleDone(current.id)} />}
       {spoken ? (
         <>
@@ -112,47 +102,3 @@ export function StrumHow({ spoken = false }: { readonly spoken?: boolean }): Rea
     </div>
   );
 }
-
-/**
- * Every pattern, easiest first, under the name of its level: one radio each, so the arrow keys move through them, and
- * each one row with nothing under its name. Memoised: the sounding slot does not touch it.
- */
-export const PatternList = memo(function PatternList({ patterns, patternId }: { readonly patterns: Patterns; readonly patternId: string }): ReactNode {
-  const { practice } = useCommands();
-  const group = useId();
-  const levels = [...new Set(patterns.map((p) => p.level))];
-  // The one that is chosen is in sight in the list, which scrolls by itself; the page stays where it is.
-  const list = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => {
-    const el = list.current;
-    const row = el?.querySelector("input:checked")?.closest("label");
-    if (el === null || row === null || row === undefined) return;
-    const top = row.getBoundingClientRect().top - el.getBoundingClientRect().top;
-    if (top < 0 || top + row.offsetHeight > el.clientHeight) el.scrollTop += top - (el.clientHeight - row.offsetHeight) / 2;
-  }, [patternId]);
-  return (
-    // A list of choices, not a row: each says whether it can be played, and the levels head their patterns, which a list box could not (UX-01a rule 4, the one list kept).
-    <fieldset className="practice-patterns" data-part="patterns" data-list="">
-      <legend>Strum</legend>
-      <div ref={list} className="practice-patterns-list">
-        {levels.map((level) => (
-          <div key={level} className="practice-pattern-level-group" role="group" aria-labelledby={`${group}-level-${String(level)}`}>
-            <p className="practice-pattern-level" id={`${group}-level-${String(level)}`}>{`Level ${String(level)}`}</p>
-            {patterns
-              .filter((p) => p.level === level)
-              .map((p) => (
-                <label key={p.id} className="practice-pattern" data-control="choice" data-row="">
-                  <input type="radio" name={group} checked={p.id === patternId} onChange={() => practice.setPattern(p.id)} />
-                  <span className="practice-pattern-row">
-                    <Tick />
-                    <span className="practice-pattern-name">{p.name}</span>
-                    {p.done ? <span className="practice-pattern-done">can play this</span> : null}
-                  </span>
-                </label>
-              ))}
-          </div>
-        ))}
-      </div>
-    </fieldset>
-  );
-});

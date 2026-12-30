@@ -1705,14 +1705,6 @@
   white-space: nowrap;
 }
 
-.op .song-field .practice-patterns {
-  width: 20rem;
-}
-
-.op .song-field .practice-patterns-list {
-  max-height: min(26rem, 50vh);
-}
-
 .op .song-page .play-map-wrap {
   margin-top: calc(2 * var(--op-space));
 }
@@ -1939,41 +1931,90 @@
   }
 }
 
+/* The field of the strumming pattern: its name, and under it (beside it in the row of a song) its strums as arrows. */
+.op .op-strum-arrows {
+  flex: none;
+  max-width: 100%;
+  fill: currentColor;
+}
+
+.op .practice-strum {
+  width: 100%;
+}
+
+.op .practice-strum .op-field-button {
+  width: 100%;
+  padding-block: 5px;
+}
+
+.op .practice-strum-value {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+}
+
+.op .song-field .practice-strum-value {
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+}
+
+/* All the patterns over the page, on paper wherever it is opened from; its place is set where it opens (StrumField). */
+.op .practice-strum-pop {
+  --op-header: var(--op-head);
+
+  container: strums / inline-size;
+  inset: auto;
+  box-sizing: border-box;
+  width: min(74rem, calc(100vw - var(--practice-strum-left, 0px) - 16px));
+  max-height: calc(100dvh - var(--op-top-h) - 16px);
+  margin: 0;
+  padding: calc(2 * var(--op-space)) calc(3 * var(--op-space)) calc(3 * var(--op-space));
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  border: var(--op-rule-plain) solid var(--op-ink);
+  border-radius: var(--op-corner);
+  background: var(--op-paper);
+  box-shadow: var(--op-print);
+  color: var(--op-ink);
+}
+
+/* Four columns where they fit, else two, else one, never three with a fourth under them: the levels keep their order down each. */
 .op .practice-patterns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0 calc(3 * var(--op-space));
   min-width: 0;
   margin: 0;
   padding: 0;
   border: 0;
 }
 
-.op .practice-patterns legend {
-  padding: 0;
-  margin-bottom: var(--op-space);
-  color: var(--op-header);
-  font: var(--op-header-font);
+@container strums (min-width: 32rem) {
+  .op .practice-patterns {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
-/* A list of rows on paper, as the kit's lists are (DX-05): an ink edge, a hair rule between rows. */
-.op .practice-patterns-list {
-  max-height: 19rem;
-  overflow-y: auto;
-  border: var(--op-rule-edge) solid var(--op-ink);
-  border-radius: var(--op-corner);
-  background: var(--op-paper);
-  color: var(--op-ink);
+@container strums (min-width: 58rem) {
+  .op .practice-patterns {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
 }
 
-/* Each level heads its patterns, once: the rows under it are the name alone. */
+/* Each level heads its patterns, once: the rows under it are the pattern alone. */
 .op .practice-pattern-level {
   margin: 0;
-  padding: 3px 8px 2px;
+  padding: 6px 0 2px;
   border-bottom: var(--op-rule-hair) solid var(--op-quiet);
   color: var(--op-head);
   font: var(--op-header-font);
 }
 
-.op .practice-pattern-level-group + .practice-pattern-level-group .practice-pattern-level {
-  border-top: var(--op-rule-hair) solid var(--op-ink);
+.op .practice-pattern-about {
+  color: var(--op-faded);
+  font-weight: 400;
 }
 
 .op .practice-pattern {
@@ -1987,20 +2028,15 @@
   border-top: var(--op-rule-hair) solid var(--op-quiet);
 }
 
-/*
- * One row of the list's height (DX-02): the check, the name and, for one that can be played, those words, on one line
- * where they fit. Where they do not (the rail's width, large text: a11y-dense-d3 4) the words go under the name, at
- * the row's end, and a name too long for the row wraps: nothing is cut short.
- */
+/* One row of the list's height (DX-02): the check, the name, and the arrows at the row's end. For one that can be played those words stand under the name. */
 .op .practice-pattern-row {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: 0 6px;
+  gap: 6px;
   box-sizing: border-box;
   min-height: var(--op-row-h);
-  padding: 3px 8px;
-  font: 400 var(--op-text) / 1.15 var(--op-font-text);
+  padding: 3px 6px;
+  font: 600 var(--op-text) / 1.15 var(--op-font-text);
 }
 
 .op .practice-pattern:hover .practice-pattern-row {
@@ -2029,21 +2065,22 @@
   outline-color: var(--op-on-ink);
 }
 
-.op .practice-pattern-name {
+.op .practice-pattern-words {
+  display: flex;
   flex: 1 1 auto;
+  flex-direction: column;
   min-width: 0;
   overflow-wrap: anywhere;
 }
 
-.op .practice-pattern-done {
-  flex: none;
-  margin-inline-start: auto;
-  font-size: var(--op-text);
+.op .practice-pattern-done,
+.op .practice-pattern-meter {
   font-weight: 400;
-  white-space: nowrap;
 }
 
-
+.op .practice-pattern-meter {
+  flex: none;
+}
 
 /* ---- In the rail: what a drill with no neck of the page's own is made of ---- */
 

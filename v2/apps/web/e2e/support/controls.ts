@@ -6,7 +6,7 @@
  * edge, and every target is as large as the density asks (DX-02: 44 px each way
  * on touch; with a mouse controls 32 px tall and list rows 28), and no larger
  * (with a mouse at most 34 and 30, on touch 46). The instruments (the neck, the tab, the form, the chord chart, the
- * map of the song, the strum and accent grids, the arm of the metronome, the days of the calendar, the chords of a progression) draw their
+ * map of the song, the strum and accent grids, the field of the strum with its arrows under its name, the arm of the metronome, the days of the calendar, the chords of a progression) draw their
  * own inks and are left out.
  */
 
@@ -134,7 +134,7 @@ export async function audit(page: Page, scope = ".shell"): Promise<Audit> {
         const most = density === "touch" ? (large ? 58 : 46) : row ? 30 : 34;
         // The progressions are what their page is about, and taller than the rows under them.
         const picker = face.closest("[data-part=presets]") !== null;
-        const free = kind === "place" || kind === "link" || kind === "readout" || face.matches("textarea, .op-file, .hub-card, .hub-low, .basics-chord, .tuner-string, .lib-open-song, .lib-pick-row .op-check, .explore-shape") || picker;
+        const free = kind === "place" || kind === "link" || kind === "readout" || face.matches("textarea, .op-file, .hub-card, .hub-low, .basics-chord, .tuner-string, .lib-open-song, .lib-pick-row .op-check, .explore-shape, .practice-strum .op-field-button") || picker;
         if (!free && face.closest("[inert]") === null && box.height > most + 0.5) out.large?.push(`${label}: ${String(Math.round(box.width))}x${String(Math.round(box.height))}`);
         const exact = density === "touch" ? 44 : row ? 28 : 32;
         if (kind === "choice" && !large && !picker && face.closest("[inert]") === null && Math.abs(box.height - exact) > 0.25) out.uneven?.push(`${label}: ${String(box.height)} tall, not ${String(exact)}`);

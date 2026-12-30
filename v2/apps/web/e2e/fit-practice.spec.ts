@@ -64,7 +64,7 @@ async function oversized(page: Page, density: Density): Promise<string[]> {
     ({ most, row, instruments }) => {
       const out: string[] = [];
       for (const el of document.querySelectorAll('[data-screen="practice"] [data-control], .practice-rail [data-control]')) {
-        if (instruments.some((q) => el.closest(q) !== null) || !el.checkVisibility() || el.matches("textarea, [data-control=readout], .explore-shape, [data-part=presets] *")) continue;
+        if (instruments.some((q) => el.closest(q) !== null) || !el.checkVisibility() || el.matches("textarea, [data-control=readout], .explore-shape, .practice-strum .op-field-button, [data-part=presets] *")) continue;
         const kind = el.getAttribute("data-control") ?? "";
         // A choice or a toggle is drawn on the face over its hidden input.
         const face = el.matches("label") ? (el.querySelector(":scope > span, .op-toggle-face") ?? el) : el;
@@ -199,6 +199,7 @@ test.describe("the pattern list", () => {
       test(`at ${String(width)}x${String(height)}, ${density}: each pattern is one row, its level never wraps under its name`, async ({ page }) => {
         await open(page, width, height, density);
         await withSession(page, (s) => s.practice.commands.changeDrill("strumming"));
+        await page.getByRole("button", { name: /^Strum: / }).click();
         await expect(page.locator('[data-part="patterns"]')).toBeVisible();
         const rows = await page.locator(".practice-pattern").evaluateAll((els) =>
           els.map((el) => {
@@ -232,6 +233,7 @@ test.describe("pattern names and the rail at large text (a11y-dense-d3 4 and 5)"
       test(`${String(width)}x${String(height)} at ${String(text)} percent text, ${density}: no pattern's name is cut short, nor its "can play this"; a row wraps instead`, async ({ page }) => {
         await open(page, width, height, density);
         await withSession(page, (s) => s.practice.commands.changeDrill("strumming"));
+        await page.getByRole("button", { name: /^Strum: / }).click();
         await expect(page.locator('[data-part="patterns"]')).toBeVisible();
         // Every pattern can be played, so that each row says so after its name.
         await withSession(page, (s) => {

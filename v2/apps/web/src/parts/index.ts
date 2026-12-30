@@ -11,6 +11,7 @@ export type { RibbonForm, RibbonSpan } from "./ribbonLayout";
 export { useTopSheet } from "./openSheets";
 export { Sheet } from "./Sheet";
 export type { SheetProps } from "./Sheet";
+export { StrumArrows } from "./StrumArrows";
 export { StrumGrid } from "./StrumGrid";
 export type { StrumGridProps } from "./StrumGrid";
 export { TabRibbon } from "./TabRibbon";

@@ -61,6 +61,7 @@ import type {
   StringSet,
   StringVM,
   StrumGridVM,
+  StrumSlotVM,
   Subdivision,
   TabRibbonVM,
   Tick,
@@ -914,7 +915,7 @@ export interface PracticeState {
     /** The pattern of the page: a chord has its own, the progressions and the songs share one. */
     patternId: string;
     /** Every pattern, easiest first, with the "can play this" tick. */
-    patterns: readonly { id: string; name: string; level: number; done: boolean }[];
+    patterns: readonly { id: string; name: string; level: number; done: boolean; /** Its time signature, "4/4". */ meter: string; slotsPerBeat: number; /** Its strums, to be drawn small. */ slots: readonly StrumSlotVM[] }[];
     /** The pattern as arrows and counts, at rest: its `current` while sounding is {@link PracticeBeat.strumSlot}. */
     grid: StrumGridVM;
     /** True while the preview sounds. */

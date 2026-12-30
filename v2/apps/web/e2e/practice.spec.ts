@@ -111,7 +111,7 @@ test.describe("one page, and a transport that stays", () => {
     await page.setViewportSize({ width: 1180, height: 820 });
     await openPractice(page);
     await withSession(page, (s) => s.practice.commands.changeDrill("strumming"));
-    await expect(page.locator('[data-part="patterns"]')).toBeVisible();
+    await expect(page.getByRole("button", { name: /^Strum: / })).toBeAttached();
     for (const to of [0, 300, 100000]) {
       await page.locator(".explore-rail").evaluate((rail, y) => rail.scrollTo(0, y), to);
       const b = await box(start(page));
@@ -236,7 +236,25 @@ test.describe("the kinds of drill", () => {
   test("a chord is strummed in a pattern picked on its page, and the old address of Strumming leads there", async ({ page }) => {
     await openApp(page, { hash: "#/practice/strumming" });
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Chords");
-    await page.locator(".practice-pattern", { hasText: "Steady eighths" }).click();
+    const field = page.getByRole("button", { name: /^Strum: / });
+    await field.click();
+    // All of them are in sight at once, whatever is chosen, and the rail does not cut them off.
+    const list = page.getByRole("group", { name: "Strumming patterns" });
+    await expect(list.getByRole("radio")).toHaveCount(33);
+    await expect(list.getByRole("radio", { checked: true })).toBeFocused();
+    expect(await list.evaluate((el) => [el.scrollHeight - el.clientHeight, el.scrollWidth - el.clientWidth, Math.min(0, window.innerWidth - el.getBoundingClientRect().right)])).toEqual([0, 0, 0]);
+    await expect(list.getByText("Offbeat sixteenths")).toBeInViewport();
+    // The arrow keys try them with the list open; Escape closes it.
+    await page.keyboard.press("ArrowDown");
+    await expect(field).toHaveAccessibleName("Strum: Two-and-four lift");
+    await page.keyboard.press("Escape");
+    await expect(list).toBeHidden();
+    await expect(field).toBeFocused();
+    // A press picks one and closes it.
+    await field.click();
+    await list.locator(".practice-pattern", { hasText: "Steady eighths" }).click();
+    await expect(list).toBeHidden();
+    await expect(field).toHaveAccessibleName("Strum: Steady eighths");
     const slots = page.locator('[data-part="pattern-grid"] [data-part="slot"]');
     await expect(slots).toHaveCount(8);
     await start(page).click();

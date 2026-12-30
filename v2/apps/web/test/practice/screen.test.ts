@@ -5,6 +5,7 @@ import { AccentGrid } from "../../src/screens/practice/AccentGrid";
 import { ClickSettings } from "../../src/screens/practice/ClickSettings";
 import { DrillTab } from "../../src/screens/practice/ExerciseNeck";
 import { ScaleHow, StrumHow } from "../../src/screens/practice/HowToPlay";
+import { StrumList } from "../../src/screens/practice/StrumField";
 import { DrillPicker } from "../../src/screens/practice/Picker";
 import { PracticeScreen } from "../../src/screens/practice/PracticeScreen";
 import { Progress } from "../../src/screens/practice/Progress";
@@ -280,7 +281,7 @@ describe("strumming", () => {
   it("lists the patterns, easiest first, with the chosen one marked", async () => {
     const rig = await sessionRig();
     must(rig.session.practice.commands.changeDrill("strumming"));
-    const out = draw(rig.session, StrumHow);
+    const out = draw(rig.session, StrumList);
     const radios = byName(part(out, "patterns")[0] as Tag, "input");
     expect(radios).toHaveLength(rig.session.practice.getState().strumming.patterns.length);
     expect(radios.filter((r) => r.attrs.checked !== undefined)).toHaveLength(1);
@@ -298,7 +299,7 @@ describe("strumming", () => {
     rig.session.practice.commands.toggleDone(patternId);
     const after = draw(rig.session, StrumHow);
     expect(done(after)?.attrs.checked).toBeDefined();
-    expect(words(part(after, "patterns")[0] as Tag)).toContain("can play this");
+    expect(words(part(draw(rig.session, StrumList), "patterns")[0] as Tag)).toContain("can play this");
   });
 
   it("says when a pattern cannot be read, keeps the list to choose another from, and has nothing to play", async () => {
@@ -309,7 +310,7 @@ describe("strumming", () => {
     const stage = draw(session, Stage);
     expect(words(part(stage, "pattern-error")[0] as Tag)).toContain("This pattern could not be read");
     expect(all(stage, (t) => t.attrs["data-strum"] !== undefined)).toHaveLength(0);
-    expect(byName(part(draw(session, StrumHow), "patterns")[0] as Tag, "input").length).toBeGreaterThan(1);
+    expect(byName(part(draw(session, StrumList), "patterns")[0] as Tag, "input").length).toBeGreaterThan(1);
   });
 });
 
@@ -394,7 +395,9 @@ describe("strumming a progression", () => {
     const session = await progressionShown("three-chord");
     expect(all(draw(session, Stage), (t) => t.attrs["data-strum"] !== undefined)).toHaveLength(1);
     const how = draw(session, StrumHow, { spoken: true });
-    expect(byName(part(how, "patterns")[0] as Tag, "input").length).toBeGreaterThan(5);
+    // The field shows the pattern itself, and opens the others.
+    expect(byName(part(how, "strum-field")[0] as Tag, "button")[0]?.attrs["aria-label"]).toMatch(/^Strum: ./);
+    expect(part(how, "strum-arrows")).toHaveLength(1);
     expect(buttons(draw(session, PracticeScreen))).toContain("Save");
     expect(byName(how, "label").some((l) => words(l).includes("I can play this"))).toBe(true);
     expect(byName(how, "label").some((l) => words(l).includes("Say each chord"))).toBe(true);
@@ -404,7 +407,7 @@ describe("strumming a progression", () => {
     const rig = await sessionRig();
     must(rig.session.explore.commands.setLens({ type: "chord", quality: "m" }));
     const out = draw(rig.session, PracticeScreen);
-    expect(part(out, "patterns")).toHaveLength(1);
+    expect(part(out, "strum-field")).toHaveLength(1);
     expect(all(out, (t) => t.attrs["data-strum"] !== undefined)).toHaveLength(1);
     expect(byName(out, "label").some((l) => words(l).includes("Say each chord"))).toBe(false);
   });

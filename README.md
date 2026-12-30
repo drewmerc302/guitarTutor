@@ -41,7 +41,7 @@ The tuner is on each of these pages and on the metronome. It plays the tone of a
 ### Chords
 
 - 30 chord types on any root. Every shape is a box under the neck: press one to put it on the neck.
-- Start strums the shape in one of 33 patterns, in levels from easy to hard.
+- Start strums the shape in one of 33 patterns. Press Strum to see them all at once as arrows, in levels from easy to hard, with a mark on those you can play.
 - Build a chord by tapping notes, and the app names it.
 
 <table>
@@ -51,6 +51,7 @@ The tuner is on each of these pages and on the metronome. It plays the tone of a
   </tr>
   <tr>
     <td width="50%" valign="top"><img src="docs/screenshots/v2/practice-chord-builder.png" alt="Chords: the chord builder, with an A chord on the neck" /><br /><b>Build a chord: tap notes and the app names it</b></td>
+    <td width="50%" valign="top"><img src="docs/screenshots/v2/practice-strums.png" alt="Chords: all 33 strumming patterns open under the neck, each with its name and its strums as small arrows, in nine levels" /><br /><b>All 33 strums at once, each drawn as arrows</b></td>
   </tr>
 </table>
 
