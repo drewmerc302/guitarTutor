@@ -23,6 +23,7 @@ import { OK, refuse, type Core } from "./core";
 import type { PreparedPiece } from "./host/protocol";
 import { BOOKMARKS_MAX, bookmarkName, sectionsIn } from "./storage/validate";
 import { createStableVMs } from "./host/stableVMs";
+import type { SongNames } from "./names";
 import { fingersOf, pictureOf } from "./picture";
 import { singleLens, type Lenses } from "./piece";
 import { createEmitter, createMemo, createView } from "./store";
@@ -79,8 +80,8 @@ export interface Player extends PlayFacade {
   pause(): void;
   /** Play is no longer on screen. */
   leave(): void;
-  /** The item was renamed (`title`) or removed (`null`). */
-  itemChanged(id: string, title: string | null): void;
+  /** The item was renamed (what it is called now) or removed (`null`). */
+  itemChanged(id: string, names: SongNames | null): void;
   /** Lends the runtime for calibration; with no piece loaded, one that is thrown away on `release`. */
   borrowRuntime(): { runtime: Runtime; release(): void };
   dispose(): void;
@@ -900,8 +901,8 @@ export function createPlayer(core: Core, { open, silenceOthers, logSong, showWor
       setStage(false);
       commands.closeTrackPicker();
     },
-    itemChanged(id, title) {
-      if (title === null) {
+    itemChanged(id, names) {
+      if (names === null) {
         // The note may name it while another piece opens, or before the last visit's is back.
         if (placeIn(noted)?.id === id) writePlace(null);
         if ((state.at === "opening" ? state.id : deckNow()?.itemId) !== id) return;
@@ -909,7 +910,8 @@ export function createPlayer(core: Core, { open, silenceOthers, logSong, showWor
       } else {
         const d = deckNow();
         if (d?.itemId !== id) return;
-        d.title = title;
+        d.title = names.title;
+        d.artist = names.artist;
       }
       changed();
     },

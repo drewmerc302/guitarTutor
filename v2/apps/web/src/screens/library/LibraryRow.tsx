@@ -12,7 +12,7 @@ import { songKind } from "./itemType";
 export interface RowActions {
   open(id: string): void;
   openAt(id: string, place: SongPlace): void;
-  rename(id: string, title: string): Promise<Outcome>;
+  rename(id: string, title: string, artist?: string): Promise<Outcome>;
   exportItem(id: string, name: string): void;
   remove(id: string, name: string): void;
   /** The refusal shown in an open name box, `null` when there is none, and `""` while an answer is awaited: it is not said again above the list. */
@@ -57,6 +57,7 @@ const same = (a: { row: Row; label: RowLabel }, b: { row: Row; label: RowLabel }
 export const LibraryRow = memo(function LibraryRow({ row, label, actions }: { row: Row; label: RowLabel; actions: RowActions }): ReactNode {
   const [mode, setMode] = useState<Mode>("closed");
   const [draft, setDraft] = useState("");
+  const [by, setBy] = useState("");
   const [error, setError] = useState<string | null>(null);
   const form = useRef<HTMLFormElement>(null);
   const more = useRef<HTMLButtonElement>(null);
@@ -90,6 +91,7 @@ export const LibraryRow = memo(function LibraryRow({ row, label, actions }: { ro
   };
   const startRename = (): void => {
     setDraft(title);
+    setBy(safeText(row.artist ?? "", TITLE_CHARS));
     setError(null);
     setMode("rename");
   };
@@ -97,7 +99,7 @@ export const LibraryRow = memo(function LibraryRow({ row, label, actions }: { ro
     e.preventDefault();
     // The session says it first: the box must have the word before the list does.
     actions.shown("");
-    void actions.rename(row.id, draft).then((r) => {
+    void actions.rename(row.id, draft, row.kind === "song" ? by : undefined).then((r) => {
       if (r.ok) close();
       else {
         // The box's own note is told when it changes; the same refusal again changes nothing in it, so it is told here.
@@ -158,6 +160,7 @@ export const LibraryRow = memo(function LibraryRow({ row, label, actions }: { ro
       {mode === "rename" ? (
         <form ref={form} className="lib-extra lib-rename" aria-label={`Rename ${name}`} onSubmit={submit}>
           <TextField label="Name" value={draft} onChange={setDraft} maxLength={TITLE_CHARS} autoComplete="off" onKeyDown={escape} error={error ?? undefined} />
+          {row.kind === "song" ? <TextField label="Artist" value={by} onChange={setBy} maxLength={TITLE_CHARS} autoComplete="off" onKeyDown={escape} /> : null}
           <Button type="submit" onKeyDown={escape}>
             Save
           </Button>

@@ -31,9 +31,9 @@ export function createSession(deps: SessionDeps): Session {
     openSheet: (id) => practice.openSong(id),
     openProgression: (item, recipe) => practice.openProgression(item, recipe),
     openExercise: (item) => practice.openExercise(item),
-    onItemChanged(id, title) {
-      parts.player?.itemChanged(id, title);
-      if (title === null) parts.practice?.songGone(id);
+    onItemChanged(id, names) {
+      parts.player?.itemChanged(id, names);
+      if (names === null) parts.practice?.songGone(id);
     },
   });
   parts.library = library;

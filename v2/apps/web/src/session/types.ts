@@ -1236,8 +1236,8 @@ export interface LibraryCommands {
   forgetDeleted(ids: readonly string[]): Promise<Outcome>;
   /** Puts the demo piece into the Library again after it was deleted (UX-05a); nothing happens when it is there. */
   bringBackDemo(): Promise<Outcome>;
-  /** Renames an item. */
-  renameItem(id: string, title: string): Promise<Outcome>;
+  /** Renames an item. `artist` is for a song: empty takes it away, left out it stays. */
+  renameItem(id: string, title: string, artist?: string): Promise<Outcome>;
   /** Saves an item as a file: a song as the file it came from, anything else as JSON. */
   exportItem(id: string): Promise<Outcome>;
   /** Reads a file and shows its tracks and report; nothing is added yet. */

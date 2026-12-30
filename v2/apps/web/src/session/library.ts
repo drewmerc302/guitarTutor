@@ -19,6 +19,7 @@ import { exercisePiece, progressionPiece } from "./make";
 import { oneText } from "./oneText";
 import { placeIn, type Loaded, type OpenResult } from "./play";
 import { REPLACED, createReader, type Reader } from "./reader";
+import { namesOf, type SongNames } from "./names";
 import { find, searchedOf, type Searched } from "./search";
 import type { SheetSong } from "./song";
 import type { SongTiming } from "./timing";
@@ -135,8 +136,8 @@ export interface LibraryDeps {
   openProgression(item: MadeItem, recipe: ProgressionRecipe): Outcome;
   /** Puts a saved exercise back on its page in Practice, as it was set up; `null` for one that was saved before that was kept. */
   openExercise(item: MadeItem): Outcome | null;
-  /** An item was renamed (`title`) or removed (`null`). */
-  onItemChanged(id: string, title: string | null): void;
+  /** An item was renamed (what it is called now) or removed (`null`). */
+  onItemChanged(id: string, names: SongNames | null): void;
 }
 
 export interface Library extends View<LibraryState, LibraryCommands> {
@@ -267,6 +268,20 @@ const closestTo = (words: string, rows: readonly LibraryRow[]): readonly Library
 const byAge = (a: string, b: string): number => a.localeCompare(b, "en", { numeric: true });
 
 const titleOf = (item: StoredItem): string => (item.kind === "song" ? item.entry.title : item.title);
+const calledOf = (item: StoredItem): SongNames => ({ title: titleOf(item), artist: item.kind === "song" ? (item.entry.artist ?? null) : null });
+/** The song under these names. */
+function calledSong(item: SongItem, { title, artist }: SongNames): SongItem {
+  const entry = { ...item.entry, title };
+  delete entry.artist;
+  return { ...item, entry: artist === null ? entry : { ...entry, artist } };
+}
+/** An item with the names its file gives it, where it was added before they were read from there; the same one when there is nothing to change. What the player typed stays. */
+function wellNamed(item: StoredItem): StoredItem {
+  if (item.kind !== "song" || item.named === true || isDemo(item.entry.id)) return item;
+  const now = calledOf(item);
+  const names = namesOf(item.fileName, now);
+  return names.title === now.title && names.artist === now.artist ? item : calledSong(item, names);
+}
 /** A file name every system takes: `stem` may come from a file or a person and holds anything. */
 export function fileNameOf(stem: string, extension: string): string {
   const safe = stem
@@ -707,7 +722,10 @@ export function createLibrary(core: Core, deps: LibraryDeps): Library {
   async function takeIn(copied: readonly CopiedItem[], goneDemos: readonly string[]): ReturnType<Library["takeIn"]> {
     // Both write to the items here.
     await Promise.all([filling, writes]);
-    const next = copied.map(({ item, file }): CopiedItem => (item.kind === "song" && file !== undefined ? { item: { ...item, hash: hashBytes(file) }, file } : { item }));
+    const next = copied.map(({ item: was, file }): CopiedItem => {
+      const item = wellNamed(was);
+      return item.kind === "song" && file !== undefined ? { item: { ...item, hash: hashBytes(file) }, file } : { item };
+    });
     const coming = new Set(next.map((x) => itemIdOf(x.item)));
     /** What is here under another id, and the id that stands for it from now on. */
     const replaced = new Map<string, string>();
@@ -758,7 +776,7 @@ export function createLibrary(core: Core, deps: LibraryDeps): Library {
     lastGone = null;
     core.dismissToast();
     for (const id of leaving) deps.onItemChanged(id, null);
-    for (const { item } of next) if (known.has(itemIdOf(item))) deps.onItemChanged(itemIdOf(item), titleOf(item));
+    for (const { item } of next) if (known.has(itemIdOf(item))) deps.onItemChanged(itemIdOf(item), calledOf(item));
     view.refresh();
     return { ok: true, replaced };
   }
@@ -926,7 +944,7 @@ export function createLibrary(core: Core, deps: LibraryDeps): Library {
       for (const s of shippedSheets) if (!has(s.id)) await addDemoSheet(s);
       return done();
     },
-    async renameItem(id, title) {
+    async renameItem(id, title, artist) {
       const name = clipText(title, NAME_MAX_CHARS).trim();
       if (name === "") return refused(refuse("no-name", "Give it a name."));
       if (lensById(id) !== undefined) {
@@ -935,9 +953,10 @@ export function createLibrary(core: Core, deps: LibraryDeps): Library {
       }
       const item = items.find((x) => itemIdOf(x) === id);
       if (item === undefined) return refused(GONE);
-      const next: StoredItem = item.kind === "song" ? { ...item, entry: { ...item.entry, title: name } } : { ...item, title: name };
+      const by = artist === undefined ? calledOf(item).artist : clipText(artist, NAME_MAX_CHARS).trim() || null;
+      const next: StoredItem = item.kind === "song" ? { ...calledSong(item, { title: name, artist: by }), named: true } : { ...item, title: name };
       items = items.map((x) => (x === item ? next : x));
-      deps.onItemChanged(id, name);
+      deps.onItemChanged(id, calledOf(next));
       done();
       await write(storage.putItem(next));
       return OK;
@@ -982,8 +1001,8 @@ export function createLibrary(core: Core, deps: LibraryDeps): Library {
       const { sheet } = r;
       const trackId = playedTrackOf(r.report);
       if (trackId === null && sheet === undefined) return readingFailed(reading, "no-tracks");
-      const plainName = fileName.replace(/\.[^.]+$/, "");
-      const ready = readingDone(reading, { fileName, report: r.report, bytes, trackId, trackTouched: false, title: r.title ?? plainName, artist: r.artist ?? null, ...(sheet === undefined ? {} : { sheet }) });
+      const names = namesOf(fileName, r);
+      const ready = readingDone(reading, { fileName, report: r.report, bytes, trackId, trackTouched: false, ...names, ...(sheet === undefined ? {} : { sheet }) });
       return ready === undefined ? REPLACED : OK;
     },
     chooseTrack(trackId) {
@@ -1087,7 +1106,11 @@ export function createLibrary(core: Core, deps: LibraryDeps): Library {
     ...view,
     async load() {
       const all = await storage.loadItems();
-      const stored = all.flatMap((v) => storedItemOf(v) ?? []);
+      const stored = all.flatMap((v) => storedItemOf(v) ?? []).map((was) => {
+        const item = wellNamed(was);
+        if (item !== was) void write(storage.putItem(item)).catch(() => undefined);
+        return item;
+      });
       const gone = all.flatMap((v) => goneItemOf(v) ?? []);
       const waiting = (g: GoneItem): boolean => core.deps.clock.epochMs() - g.at < KEPT_DELETED_MS;
       deleted = [...deleted, ...gone.filter(waiting).sort((a, b) => b.at - a.at || byAge(b.id, a.id))];

@@ -246,8 +246,9 @@ test.describe("the list", () => {
     await expect(page.getByRole("form", { name: "Rename Minor blues in B" })).toBeVisible();
     const name = page.getByRole("textbox", { name: "Name" });
     await name.fill("Slow blues");
+    await page.getByRole("textbox", { name: "Artist" }).fill("The Paper Boats");
     await name.press("Enter");
-    await expect(open(page, "Slow blues")).toBeVisible();
+    await expect(open(page, "Slow blues by The Paper Boats")).toBeVisible();
 
     await page.getByRole("button", { name: "More for Slow blues", exact: true }).click();
     const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Export Slow blues", exact: true }).click()]);
@@ -263,8 +264,8 @@ test.describe("the list", () => {
     const undo = page.getByRole("button", { name: "Undo deleting Slow blues", exact: true });
     await expect(undo).toBeFocused();
     await undo.click();
-    await expect(open(page, "Slow blues")).toBeVisible();
-    await expect(open(page, "Slow blues")).toBeFocused();
+    await expect(open(page, "Slow blues by The Paper Boats")).toBeVisible();
+    await expect(open(page, "Slow blues by The Paper Boats")).toBeFocused();
     expect(await total(page)).toBe(1);
     await expect(page.getByRole("button", { name: /^Undo/ })).toHaveCount(0);
   });

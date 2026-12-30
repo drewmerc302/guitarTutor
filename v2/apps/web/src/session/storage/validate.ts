@@ -190,6 +190,7 @@ export function storedItemOf(v: unknown): StoredItem | undefined {
       fileName: isStr(v.fileName) ? v.fileName : entry.title,
       ...hash,
       ...(v.trackPending === true ? { trackPending: true as const } : {}),
+      ...(v.named === true ? { named: true as const } : {}),
       ...(bookmarks.length === 0 ? {} : { bookmarks }),
       ...(sections === undefined ? {} : { sections }),
       ...(sheet === undefined ? {} : { sheet }),

@@ -94,6 +94,8 @@ export interface SongItem {
    * played (UX-13a). Left out once a track was chosen, and on every item stored before this existed, so that those count as chosen.
    */
   trackPending?: true;
+  /** Set once the player named the song: its names are not read from the file any more. */
+  named?: true;
   /** The places the player named; left out on items stored before there were any. */
   bookmarks?: readonly Bookmark[];
   /** The names in the file, empty when it has none; left out on items stored before they were kept, until they are read from the piece. */

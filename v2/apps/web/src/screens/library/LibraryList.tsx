@@ -211,7 +211,7 @@ export function LibraryList({ shelf, onFiles, onFolder, onShown, say }: LibraryL
     () => ({
       open: (id) => void commands.openItem(id),
       openAt: (id, mark) => void play.openAt(id, mark),
-      rename: (id, title) => commands.renameItem(id, title),
+      rename: (id, title, artist) => commands.renameItem(id, title, artist),
       exportItem(id, name) {
         void commands.exportItem(id).then((r) => say(r.ok ? `Exported \u201c${name}\u201d.` : r.message));
       },
