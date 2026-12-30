@@ -1,6 +1,6 @@
 /** Adding the files of a folder one after another (UX-13c). */
 
-import type { FileLike, LibraryCommands } from "../../session";
+import type { FileLike, FolderNames, LibraryCommands } from "../../session";
 
 export interface Unread {
   path: string;
@@ -21,6 +21,8 @@ export interface Run {
 
 export interface RunOptions {
   entries: readonly { file: FileLike; path: string }[];
+  /** What the folders say the files are called, by path. */
+  names?: ReadonlyMap<string, FolderNames>;
   commands: Pick<LibraryCommands, "findSame" | "importFile" | "acceptImport" | "cancelImport" | "hasRoom">;
   /** Asked before each file: true ends the run, keeping what was added. */
   stopped(): boolean;
@@ -37,7 +39,7 @@ const breathe = (): Promise<void> => new Promise((resolve) => setTimeout(resolve
  * until the one before is added. A file that cannot be read is listed with the reader's words, and the run goes on. A file
  * already in the Library, or already added from this folder, is skipped. A device with no room stops the run.
  */
-export async function runFolder({ entries, commands, stopped, progress }: RunOptions): Promise<Run> {
+export async function runFolder({ entries, names, commands, stopped, progress }: RunOptions): Promise<Run> {
   const run: Run = { added: [], unread: [], skipped: 0, ended: "done" };
   const total = entries.length;
   progress?.(0, total);
@@ -53,7 +55,7 @@ export async function runFolder({ entries, commands, stopped, progress }: RunOpt
     };
     if ((await commands.findSame(file)) !== null) run.skipped++;
     else {
-      const read = await commands.importFile(file);
+      const read = await commands.importFile(file, names?.get(path));
       if (!read.ok) left(read.message, read.reason);
       else {
         const added = await commands.acceptImport("quiet");

@@ -176,6 +176,24 @@ test.describe("adding a folder", () => {
     await expect(panel(page)).toHaveCount(0);
   });
 
+  test("songs in folders by artist and song are named after them", async ({ page }) => {
+    await openApp(page);
+    const root = join(folder(), "Tabs");
+    for (const [path, from] of [
+      ["The Paper Boats/Row Them Home/The Paper Boats - Row Them Home - guitar-pro.gp", "hammer-pull.gp"],
+      ["Night Cars/Last Train Blues/NC - last_train_blues (lead).gp", "drop-d-capo2.gp"],
+    ] as const) {
+      mkdirSync(join(root, path, ".."), { recursive: true });
+      writeFileSync(join(root, path), fileOf(from));
+    }
+    await chooseFolder(page, root);
+    await expect(panel(page)).toContainText("Songs are named after their folders");
+    await panel(page).getByRole("button", { name: "Add 2 files" }).click();
+    await expect.poll(() => total(page)).toBe(2);
+    const row = page.locator("[data-row-id]").filter({ hasText: "Last Train Blues" });
+    await expect(row).toContainText("Night Cars");
+  });
+
   test("files dropped together with a folder are added in the folder's run", async ({ page }) => {
     await openApp(page);
     // A drop made by hand: a script cannot make a real one hold a folder.

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Button, Check, Choice, TextField } from "../../design";
-import { LIST_NAME_CHARS, useLibrary } from "../../session";
+import { LIST_NAME_CHARS, namesFromFolders, useLibrary, type FolderNames } from "../../session";
 import { entriesOfInput, walkEntries, type FsEntry } from "./entries";
 import { choicesOf, countsOf, firstChoice, folderName, foundWords, hashLikelyRepeats, planOf, scanEntries, type Choice as Pick, type Plan, type Entry, type Scan } from "./folder";
 import { runFolder, type Run } from "./folderRun";
@@ -12,7 +12,7 @@ import { fileCount } from "./text";
 type Phase =
   | { at: "reading" }
   /** `list` is the name of the list they are to be in, `null` for none. */
-  | { at: "found"; scan: Scan; pick: Pick; list: string | null }
+  | { at: "found"; scan: Scan; names: ReadonlyMap<string, FolderNames>; pick: Pick; list: string | null }
   | { at: "adding"; done: number; total: number; stopping: boolean }
   | { at: "ended"; run: Run };
 
@@ -72,7 +72,7 @@ export function useFolderAdd({ fileInHand, say, focusSoon }: FolderDeps): Folder
         const known = await commands.fingerprints();
         await hashLikelyRepeats(scan, known, givenUp);
         if (givenUp()) return;
-        setPhase({ at: "found", scan, pick: firstChoice(countsOf(scan)), list: null });
+        setPhase({ at: "found", scan, names: namesFromFolders(scan.seen.flatMap((s) => (s.kind === null ? [] : [s.path]))), pick: firstChoice(countsOf(scan)), list: null });
       } catch {
         if (!givenUp()) {
           setPhase(null);
@@ -88,13 +88,14 @@ export function useFolderAdd({ fileInHand, say, focusSoon }: FolderDeps): Folder
     focusSoon((box) => box.querySelector<HTMLElement>("[data-add-folder]") ?? box.querySelector<HTMLElement>("[data-add-file]"));
   };
 
-  const add = ({ add: entries, hashes }: Plan, list: string | null): void => {
+  const add = ({ add: entries, hashes }: Plan, list: string | null, names: ReadonlyMap<string, FolderNames>): void => {
     stop.current = false;
     setPhase({ at: "adding", done: 0, total: entries.length, stopping: false });
     say(`Adding ${fileCount(entries.length)}.`);
     focusSoon((box) => box.querySelector<HTMLElement>("[data-folder-stop]"));
     void runFolder({
       entries,
+      names,
       commands,
       stopped: () => stop.current,
       progress: (done, total) => setPhase((p) => (p?.at === "adding" ? { ...p, done, total } : p)),
@@ -150,7 +151,7 @@ interface PanelProps {
   phase: Phase;
   onPick(pick: Pick): void;
   onList(name: string | null): void;
-  onAdd(plan: Plan, list: string | null): void;
+  onAdd(plan: Plan, list: string | null, names: ReadonlyMap<string, FolderNames>): void;
   onCancel(): void;
   onStop(): void;
 }
@@ -187,6 +188,7 @@ export function Panel({ phase, onPick, onList, onAdd, onCancel, onStop }: PanelP
     const choices = choicesOf(counts);
     const plan = planOf(phase.scan, phase.pick);
     const { list } = phase;
+    const named = plan.add.some((s) => phase.names.has(s.path));
     // A list can be made of songs that are here already too.
     const listOnly = plan.add.length === 0 && plan.inLibrary > 0 && list !== null;
     const unnamed = list?.trim() === "";
@@ -200,7 +202,7 @@ export function Panel({ phase, onPick, onList, onAdd, onCancel, onStop }: PanelP
           </div>
           <div className="lib-buttons">
             {plan.add.length > 0 || listOnly ? (
-              <Button large aria-disabled={unnamed ? true : undefined} onClick={unnamed ? undefined : () => onAdd(plan, list)}>
+              <Button large aria-disabled={unnamed ? true : undefined} onClick={unnamed ? undefined : () => onAdd(plan, list, phase.names)}>
                 {listOnly ? "Make the list" : `Add ${fileCount(plan.add.length)}`}
               </Button>
             ) : null}
@@ -216,6 +218,7 @@ export function Panel({ phase, onPick, onList, onAdd, onCancel, onStop }: PanelP
         )}
         {choices.length === 0 ? null : (
           <div className="lib-folder-lines">
+            {named ? <p className="lib-line">Songs are named after their folders: the artist, then the song.</p> : null}
             {plan.inLibrary > 0 ? <p className="lib-line">{`${String(plan.inLibrary)} ${plan.inLibrary === 1 ? "is" : "are"} already in your songs and will be skipped.`}</p> : null}
             {plan.repeated > 0 ? <p className="lib-line">{`${String(plan.repeated)} ${plan.repeated === 1 ? "is" : "are"} the same file as another in the folder and will be skipped.`}</p> : null}
             {plan.add.length === 0 ? <p className="lib-line">Nothing new to add.</p> : null}

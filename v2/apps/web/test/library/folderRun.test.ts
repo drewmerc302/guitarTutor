@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { runFolder } from "../../src/screens/library/folderRun";
-import type { FileLike, Outcome } from "../../src/session";
+import { namesFromFolders, type FileLike, type LibraryRow, type Outcome } from "../../src/session";
 import { createMemoryStorage } from "../../src/session/storage/memory";
 import type { AppStorage } from "../../src/session/storage/types";
 import { BLUES, fixtureFile, sessionRig } from "../session/rig";
@@ -60,6 +60,22 @@ describe("runFolder", () => {
     await runFolder({ entries: files, commands: library.commands, stopped: never });
     // `findSame` may read a file that has a twin by size; these have none, so each is read once, by the import.
     expect(addedWhenRead).toEqual(NAMES.map((_, i) => i));
+  });
+
+  it("names a song after its folders, over what its file says, and it stays so when the Library is read again", async () => {
+    const r = await sessionRig();
+    const { library } = r.session;
+    const files = [entry("The Paper Boats/Row Them Home/tabs/The Paper Boats - Row Them Home.atex", text("tap")), piece("The Paper Boats/Last Train Blues", "drop-d-capo2")];
+    const run = await runFolder({ entries: files, names: namesFromFolders(files.map((f) => f.path)), commands: library.commands, stopped: never });
+    expect(run.added).toHaveLength(2);
+    const named = (rows: readonly LibraryRow[]): unknown[] => run.added.map((id) => rows.find((row) => row.id === id)).map((row) => [row?.artist, row?.title]);
+    const [first, second] = named(library.getState().rows) as [unknown, [string, string]];
+    expect(first).toEqual(["The Paper Boats", "Row Them Home"]);
+    // Its name says nothing of the song its folder is named after: only the artist is sure.
+    expect(second[0]).toBe("The Paper Boats");
+    expect(second[1]).not.toBe("Last Train Blues");
+    const again = (await sessionRig({ storage: r.storage })).session.library;
+    expect(named(again.getState().rows)).toEqual([first, second]);
   });
 
   it("reports how far it is", async () => {

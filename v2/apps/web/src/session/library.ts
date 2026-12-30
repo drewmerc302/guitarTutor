@@ -21,6 +21,7 @@ import { oneText } from "./oneText";
 import { placeIn, type Loaded, type OpenResult } from "./play";
 import { LISTS_NOTE, calledList, joinedLists, listName, listsIn, type KeptList } from "./lists";
 import { REPLACED, createReader, type Reader } from "./reader";
+import { likeness } from "./likeness";
 import { namesOf, type SongNames } from "./names";
 import { find, searchedOf, type Searched } from "./search";
 import type { SheetSong } from "./song";
@@ -249,6 +250,8 @@ interface ReadFile {
   readonly trackTouched: boolean;
   readonly title: string;
   readonly artist: string | null;
+  /** Its names are those of the folders it was in, which the player gave. */
+  readonly named?: true;
 }
 
 /** The file being imported, and how far it is. */
@@ -297,26 +300,6 @@ function pictureOf(state: Import): LibraryState["importing"] {
 
 /** How long a deleted item can be put back, ms. */
 const KEPT_DELETED_MS = 30 * 24 * 60 * 60 * 1000;
-
-/** The two-letter pieces of a text, with how often each comes: what two names share is how alike they are. */
-function pairs(text: string): Map<string, number> {
-  const letters = [...text.toLowerCase().replace(/\s+/g, " ").trim()];
-  const found = new Map<string, number>();
-  for (let i = 0; i + 1 < letters.length; i++) {
-    const pair = `${letters[i] ?? ""}${letters[i + 1] ?? ""}`;
-    found.set(pair, (found.get(pair) ?? 0) + 1);
-  }
-  return found;
-}
-
-/** 0 to 1: how much of two names is the same (the Dice coefficient of their letter pairs). */
-function likeness(a: string, b: string): number {
-  const [left, right] = [pairs(a), pairs(b)];
-  let shared = 0;
-  for (const [pair, n] of left) shared += Math.min(n, right.get(pair) ?? 0);
-  const total = [...left.values(), ...right.values()].reduce((sum, n) => sum + n, 0);
-  return total === 0 ? 0 : (2 * shared) / total;
-}
 
 /** The rows with the names nearest to what was typed, best first; of the versions of a song, one. */
 const closestTo = (words: string, rows: readonly LibraryRow[]): readonly LibraryRow[] =>
@@ -1189,7 +1172,7 @@ export function createLibrary(core: Core, deps: LibraryDeps): Library {
       saveFile(fileNameOf(content.title, ".json"), "application/json", JSON.stringify({ app: "guitar-tutor", version: 1, ...content }, null, 2));
       return done();
     },
-    async importFile(file) {
+    async importFile(file, folder) {
       // What is still read for the file this one replaces is stopped, not waited for.
       importReader.cancel();
       message = null;
@@ -1212,8 +1195,8 @@ export function createLibrary(core: Core, deps: LibraryDeps): Library {
       const { sheet } = r;
       const trackId = playedTrackOf(r.report);
       if (trackId === null && sheet === undefined) return readingFailed(reading, "no-tracks");
-      const names = namesOf(fileName, r);
-      const ready = readingDone(reading, { fileName, report: r.report, bytes, came, trackId, trackTouched: false, ...names, ...(sheet === undefined ? {} : { sheet }) });
+      const names = namesOf(fileName, folder === undefined ? r : { title: folder.title ?? r.title, artist: folder.artist });
+      const ready = readingDone(reading, { fileName, report: r.report, bytes, came, trackId, trackTouched: false, ...names, ...(folder === undefined ? {} : { named: true as const }), ...(sheet === undefined ? {} : { sheet }) });
       return ready === undefined ? REPLACED : OK;
     },
     chooseTrack(trackId) {
@@ -1234,7 +1217,7 @@ export function createLibrary(core: Core, deps: LibraryDeps): Library {
     async acceptImport(how) {
       const preparing = startPreparing();
       if (preparing === undefined) return refused(refuse("nothing-to-add", "Choose a file first."));
-      const { report, bytes, came, trackId, fileName, title, artist, trackTouched, sheet } = preparing;
+      const { report, bytes, came, trackId, fileName, title, artist, named, trackTouched, sheet } = preparing;
       const r = trackId === null ? null : await importReader.prepare(bytes, fileName, trackId);
       if (incoming !== preparing) return REPLACED;
       if (r !== null && !r.ok) {
@@ -1250,6 +1233,7 @@ export function createLibrary(core: Core, deps: LibraryDeps): Library {
         report,
         fileName,
         hash: came.hash,
+        ...(named === undefined ? {} : { named }),
         ...(r === null ? {} : { sections: sectionsIn(r.piece.timeline.bars) }),
         ...(sheet === undefined ? {} : { sheet }),
         ...(pending ? { trackPending: true as const } : {}),

@@ -15,9 +15,10 @@ const isTitle = (text: string): boolean => saysSomething(text) && !/^[^\p{L}\p{N
 /** Nor the address of the site the file is from. */
 const isArtist = (text: string): boolean => isTitle(text) && !/\bwww\.|https?:|\.(com|net|org)\b/iu.test(text);
 
-const plain = (text: string): string => text.normalize("NFKD").toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
+/** The letters and numbers of a name alone, small and without accents. */
+export const plain = (text: string): string => text.normalize("NFKD").toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
 /** Whether two names are one, but for how they are written and what one of them adds: "Would?" and "Would", "Black" and "Black (live)". */
-function alike(a: string, b: string): boolean {
+export function alike(a: string, b: string): boolean {
   const [x, y] = [plain(a), plain(b)];
   if (x === y) return x !== "";
   return Math.min(x.length, y.length) >= 4 && (x.startsWith(y) || y.startsWith(x));

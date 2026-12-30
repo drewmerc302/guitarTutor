@@ -31,6 +31,7 @@ export type { AllCommands, FacadeHook, FacadeView } from "./react";
 export type * from "./types";
 export { MAX_BARS } from "./progression";
 export { LIST_NAME_CHARS } from "./lists";
+export { namesFromFolders, type FolderNames } from "./folderNames";
 export { artistKey, songKey } from "./songKey";
 export { BAR_CHORDS, lessonBox, lessonChord, lessonShape, OPEN_CHORDS, type FirstChord } from "./basics";
 export { firstSongs, WARM_UP } from "./firstSongs";

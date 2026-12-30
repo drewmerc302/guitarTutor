@@ -71,6 +71,7 @@ import type {
 import type { LabelGroup } from "./defaults";
 import type { BandPart } from "./band";
 import type { ClickSound } from "./clickSound";
+import type { FolderNames } from "./folderNames";
 import type { ChordShapes, NeckArea } from "./shapes";
 import type { TrackRow } from "./trackChoice";
 
@@ -1322,8 +1323,8 @@ export interface LibraryCommands {
   renameItems(ids: readonly string[], title: string, artist?: string): Promise<Outcome>;
   /** Saves an item as a file: a song as the file it came from, anything else as JSON. */
   exportItem(id: string): Promise<Outcome>;
-  /** Reads a file and shows its tracks and report; nothing is added yet. */
-  importFile(file: FileLike): Promise<Outcome>;
+  /** Reads a file and shows its tracks and report; nothing is added yet. What the folders it was in say it is called comes before its own names. */
+  importFile(file: FileLike, folder?: FolderNames): Promise<Outcome>;
   /** Chooses the track to play. */
   chooseTrack(trackId: string): void;
   /**
