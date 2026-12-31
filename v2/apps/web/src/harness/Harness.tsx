@@ -547,7 +547,7 @@ export function Harness() {
               </>
             )}
             <TransportControls
-              key={live?.id ?? "none"}
+              key={`transport-${String(live?.id ?? "none")}`}
               runtime={bound.runtime}
               barCount={live?.prepared.timeline.bars.length ?? 1}
               announce={announce}
@@ -565,7 +565,7 @@ export function Harness() {
               onDeflection={setDeflection}
             />
             <LatencyOffset runtime={bound.runtime} />
-            <Calibration key={bound.serial} runtime={bound.runtime} announce={announce} />
+            <Calibration key={`calibration-${String(bound.serial)}`} runtime={bound.runtime} announce={announce} />
           </section>
         )}
       </Boundary>
