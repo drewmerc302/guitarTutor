@@ -16,6 +16,7 @@ import { drillPiece } from "./drill";
 import { hashBytes } from "../import/hash";
 import { SHEET_REPORT } from "../import/sheet";
 import { demoSheetOf } from "./demoSheet";
+import { BROKEN_RHYTHM, barCount, isBroken, isDoubtful, mayBeBroken } from "./doubts";
 import { exercisePiece, progressionPiece } from "./make";
 import { oneText } from "./oneText";
 import { placeIn, type Loaded, type OpenResult } from "./play";
@@ -446,7 +447,7 @@ export function createLibrary(core: Core, deps: LibraryDeps): Library {
     if (!still()) return REPLACED;
     const now = items.find((x): x is SongItem => x.kind === "song" && x.entry.id === entry.id);
     if (now === undefined) return GONE;
-    const next: SongItem = { ...settledOf(now), entry: { ...now.entry, trackId }, sections: now.sections ?? sectionsIn(r.piece.timeline.bars) };
+    const next: SongItem = { ...settledOf(now), entry: { ...now.entry, trackId }, sections: now.sections ?? sectionsIn(r.piece.timeline.bars), bars: barCount(r.piece.timeline.bars) };
     items = items.map((x) => (x === now ? next : x));
     void write(storage.putItem(next, undefined, { version: PREPARED_VERSION, trackId, piece: r.piece }));
     return loadedOf(r.piece);
@@ -470,6 +471,9 @@ export function createLibrary(core: Core, deps: LibraryDeps): Library {
     return sheet === undefined && confidence.timing < METRIC_CLOCK_MIN_CONFIDENCE;
   }
 
+  /** Whether the rhythm of a song's file is broken, as far as it is known how many bars it has. */
+  const hasBrokenRhythm = ({ sheet, report, entry, bars }: SongItem): boolean => sheet === undefined && bars !== undefined && isBroken(report, entry.trackId, bars);
+
   /** The row of an item with its practice figures and the place it was left at. */
   function itemRow(item: StoredItem, s: ItemStats | undefined, place: ReturnType<typeof core.places>[string] | null): LibraryRow {
     const id = itemIdOf(item);
@@ -477,6 +481,7 @@ export function createLibrary(core: Core, deps: LibraryDeps): Library {
     // Past the first bar only: at the first there is nothing to say.
     const left = place === null ? null : placeIn(place);
     const at = left !== null && left.bar > 1 ? { stoppedAt: left.bar } : {};
+    const broken = item.kind === "song" && hasBrokenRhythm(item);
     return item.kind === "song"
       ? {
           ...shared,
@@ -484,7 +489,9 @@ export function createLibrary(core: Core, deps: LibraryDeps): Library {
           artist: item.entry.artist ?? null,
           source: item.sheet === undefined ? FORMAT_NAMES[item.entry.format] : "Chord sheet",
           file: item.fileName,
-          warning: item.report.issues.some((i) => i.severity !== "info"),
+          // One without a sound says so: that its rhythm could not be read is the same news.
+          warning: broken || (item.sheet === undefined && !isSilent(item) && isDoubtful(item.report, item.entry.trackId)),
+          ...(broken ? { broken: true } : {}),
           ...rowMarks(item),
           ...(isDemo(id) ? { demo: true } : {}),
           ...(isSilent(item) ? { silent: true } : {}),
@@ -639,6 +646,7 @@ export function createLibrary(core: Core, deps: LibraryDeps): Library {
       fileName: file.fileName,
       hash: hashBytes(bytes),
       sections: sectionsIn(prepared.piece.timeline.bars),
+      bars: barCount(prepared.piece.timeline.bars),
     };
     await write(storage.putItem(item, bytes, { version: PREPARED_VERSION, trackId, piece: prepared.piece }));
     items = [...items.filter((x) => itemIdOf(x) !== DEMO_ID), item];
@@ -702,28 +710,31 @@ export function createLibrary(core: Core, deps: LibraryDeps): Library {
   }
 
   // -------------------------------------------------------------------------
-  // The sections of each song
+  // The sections of each song, and how many bars it has
+
+  /** Whether something is still to be read from the piece of a song: its sections, or, where its rhythm may be broken, how many bars it has. */
+  const lacks = ({ sections, bars, report, entry }: SongItem): boolean => sections === undefined || (bars === undefined && mayBeBroken(report, entry.trackId));
 
   /**
-   * Gives a song stored without its sections those its piece names. Written from what the item is now, with nothing awaited in
+   * Gives a song stored without them the sections its piece names and the count of its bars. Written from what the item is now, with nothing awaited in
    * between: what was done to it while the piece was read stays, and one that was deleted is not brought back.
    */
   function keepSections(id: string, piece: PreparedPiece): void {
     const now = items.find((x): x is SongItem => x.kind === "song" && x.entry.id === id);
-    if (now === undefined || now.sections !== undefined) return;
-    const next: SongItem = { ...now, sections: sectionsIn(piece.timeline.bars) };
+    if (now === undefined || !lacks(now)) return;
+    const next: SongItem = { ...now, sections: now.sections ?? sectionsIn(piece.timeline.bars), bars: barCount(piece.timeline.bars) };
     items = items.map((x) => (x === now ? next : x));
-    // A row shows nothing new for a song with no names.
-    if (next.sections?.length !== 0) view.refresh();
+    // A row shows nothing new for a song with no names and a rhythm that holds.
+    if (next.sections?.length !== 0 || hasBrokenRhythm(next)) view.refresh();
     void write(storage.putItem(next)).catch(() => undefined);
   }
 
   /** The same for every song, one at a time, from its prepared piece. One without a piece that can be read gets them when it is opened. */
   async function fillSections(): Promise<void> {
-    const need = items.filter((x) => x.kind === "song" && x.sections === undefined).map(itemIdOf);
+    const need = items.filter((x) => x.kind === "song" && lacks(x)).map(itemIdOf);
     for (const id of need) {
       const item = items.find((x): x is SongItem => x.kind === "song" && x.entry.id === id);
-      if (item === undefined || item.sections !== undefined || item.entry.trackId === null) continue;
+      if (item === undefined || !lacks(item) || item.entry.trackId === null) continue;
       const piece = storedPieceOf(await storage.loadPiece(id).catch(() => undefined), item.entry.trackId, true);
       // Only the names of its bars are asked, which a piece of the version before has too.
       if (piece !== undefined) keepSections(id, piece);
@@ -1203,6 +1214,12 @@ export function createLibrary(core: Core, deps: LibraryDeps): Library {
       const { sheet } = r;
       const trackId = playedTrackOf(r.report);
       if (trackId === null && sheet === undefined) return readingFailed(reading, "no-tracks");
+      // Most of the notes of such a file would be lost without a word. Few files have a bar that is far too full, so few are prepared twice.
+      if (trackId !== null && mayBeBroken(r.report, trackId)) {
+        const prepared = await importReader.prepare(bytes, file.name, trackId);
+        if (incoming !== reading) return REPLACED;
+        if (prepared.ok && isBroken(r.report, trackId, barCount(prepared.piece.timeline.bars))) return readingFailed(reading, "corrupt-file", BROKEN_RHYTHM);
+      }
       const names = namesOf(fileName, folder === undefined ? r : { title: folder.title ?? r.title, artist: folder.artist });
       const ready = readingDone(reading, { fileName, report: r.report, bytes, came, trackId, trackTouched: false, ...names, ...(folder === undefined ? {} : { named: true as const }), ...(sheet === undefined ? {} : { sheet }) });
       return ready === undefined ? REPLACED : OK;
@@ -1242,7 +1259,7 @@ export function createLibrary(core: Core, deps: LibraryDeps): Library {
         fileName,
         hash: came.hash,
         ...(named === undefined ? {} : { named }),
-        ...(r === null ? {} : { sections: sectionsIn(r.piece.timeline.bars) }),
+        ...(r === null ? {} : { sections: sectionsIn(r.piece.timeline.bars), bars: barCount(r.piece.timeline.bars) }),
         ...(sheet === undefined ? {} : { sheet }),
         ...(pending ? { trackPending: true as const } : {}),
       };

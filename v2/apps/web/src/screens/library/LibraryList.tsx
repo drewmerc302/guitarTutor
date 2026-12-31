@@ -5,6 +5,7 @@ import { Button, Check, Choice, LinkButton, SearchField, Select, Tabs, TextLink 
 import { safeText } from "../../design/text";
 import { Example } from "../../parts";
 import { artistKey, songKey, useCommands, useLibrary, useSilentSongs, type ItemKind, type LibraryRow as LibraryItem, type SavedSort, type Shelf, type SongSort } from "../../session";
+import { BrokenLine } from "./BrokenLine";
 import { ChooseFiles, ChooseFolder } from "./ChooseFiles";
 import { LibraryRow, type RowActions } from "./LibraryRow";
 import { RecentlyDeleted } from "./RecentlyDeleted";
@@ -310,6 +311,16 @@ export function LibraryList({ shelf, onFiles, onFolder, onShown, say }: LibraryL
     [commands, play, say, focusSoon, onShown],
   );
 
+  const removeBroken = (ids: readonly string[]): void => {
+    void commands.deleteItems(ids).then((r) => {
+      if (!r.ok) return say(r.message);
+      const files = `${String(ids.length)} file${ids.length === 1 ? "" : "s"}`;
+      say(`Deleted ${files} with a broken rhythm.`);
+      // The line goes with its button. The one Undo is in the note, or for a single file over the list.
+      focusSoon((root) => pick(root, `[data-undo="${CSS.escape(r.id ?? "")}"] button`) ?? pick(root, "input[type=search]"));
+    });
+  };
+
   /** `next` is the deleted thing beside it, where the focus goes when it is put back from among them. */
   const restore = (id: string, name: string, next?: string): void => {
     void commands.restoreItem(id).then((r) => {
@@ -611,6 +622,7 @@ export function LibraryList({ shelf, onFiles, onFolder, onShown, say }: LibraryL
               <SortBy orders={ORDER} sort={state.sort} turned={state.turned} onSort={commands.setSort} />
             </div>
             {hasSilent ? <SilentLine count={silentCount} say={say} /> : null}
+            {selecting ? null : <BrokenLine songs={owned} onRemove={removeBroken} />}
             {undo}
             {found}
           </>

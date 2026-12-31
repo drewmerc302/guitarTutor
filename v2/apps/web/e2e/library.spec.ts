@@ -438,7 +438,8 @@ test.describe("adding a file", () => {
     await withSession(page, (s) => s.shell.commands.dismissToast());
     await page.goto("/#/library");
     await expect(open(page, "Bends and trouble")).toBeVisible();
-    await expect(page.locator("[data-warning]")).toHaveCount(1);
+    // Three bars are too few for a mark in the list.
+    await expect(page.locator("[data-warning]")).toHaveCount(0);
   });
 
   test("lets the player choose the track to play", async ({ page }) => {

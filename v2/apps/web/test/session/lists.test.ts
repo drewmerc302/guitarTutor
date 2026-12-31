@@ -16,6 +16,11 @@ describe("the versions of a song", () => {
     expect(songKey(item("Salt & Rope", "Boats 'n' Oars"))).toBe(songKey(item("Salt and Rope", "Boats and Oars")));
     expect(songKey(item("Row Them Home (acoustic)", "The Paper Boats"))).not.toBe(key);
     expect(songKey(item("Exercise 1", null, "a"))).not.toBe(songKey(item("Exercise 1", null, "b")));
+    // Unless the files are called the same too: a lick that is there as a Guitar Pro file and as a PDF.
+    const file = (name: string, title = "Exercise 1") => songKey({ ...item(title, null, name), file: name });
+    expect(file("Exercise1.gp5")).toBe(file("exercise1.pdf"));
+    expect(file("Exercise1.gp5")).not.toBe(file("Exercise1_b.pdf"));
+    expect(file("Exercise1.gp5")).not.toBe(file("Exercise1.pdf", "Renamed"));
     // Names with nothing but marks in them are still names.
     expect(songKey(item("???", "The Paper Boats"))).not.toBe(songKey(item("!!!", "The Paper Boats")));
   });

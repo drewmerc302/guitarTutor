@@ -172,7 +172,7 @@ describe("runFolder", () => {
   it("a PDF or a file with warnings is added all the same: its warnings stay on its row", async () => {
     const r = await sessionRig();
     const { library } = r.session;
-    const bends = ['\\title "Bends"', "\\tempo 100", '\\track "Guitar"', "\\staff {tabs}", "\\tuning (E4 B3 G3 D3 A2 E2)", "0.3{be bend (0 0 30 4 60 4)}.2 0.2.2 | 0.3{be bend (0 0 30 4 60 4)}.2 3.2.2 |"].join("\n");
+    const bends = ['\\title "Bends"', "\\tempo 100", '\\track "Guitar"', "\\staff {tabs}", "\\tuning (E4 B3 G3 D3 A2 E2)", Array.from({ length: 5 }, () => "0.3{be bend (0 0 30 4 60 4)}.2 0.2.2").join(" | ")].join("\n");
     const run = await runFolder({ entries: [entry("d/bends.atex", bends)], commands: library.commands, stopped: never });
     expect(run.added).toHaveLength(1);
     expect(library.getState().rows[0]?.warning).toBe(true);

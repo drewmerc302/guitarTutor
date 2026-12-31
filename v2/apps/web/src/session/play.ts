@@ -20,6 +20,7 @@ import { recordAttempt } from "@gt/practice";
 import { createRuntime, type Runtime, type RuntimeSnapshot } from "../transport";
 import { labelsIn } from "./defaults";
 import { OK, refuse, type Core } from "./core";
+import { trackIssues } from "./doubts";
 import type { PreparedPiece } from "./host/protocol";
 import { BOOKMARKS_MAX, bookmarkName, sectionsIn } from "./storage/validate";
 import { createStableVMs } from "./host/stableVMs";
@@ -369,7 +370,8 @@ export function createPlayer(core: Core, { open, silenceOthers, logSong, showWor
       // Without a timing nothing is heard but a step, which sounds the chosen track alone.
       band: d.timed && d.piece.others !== undefined,
       report,
-      warningCount: d.song?.report.issues.filter((i) => i.severity !== "info").length ?? 0,
+      // Those the notes list: a problem on another track is not one of this.
+      warningCount: d.song === null ? 0 : trackIssues(d.song.report, d.song.trackId).length,
       fingering: d.fingering,
     };
   }

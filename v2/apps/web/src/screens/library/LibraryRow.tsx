@@ -64,6 +64,7 @@ const sameItem = (a: Row, b: Row): boolean =>
     a.changes === b.changes &&
     a.stoppedAt === b.stoppedAt &&
     a.warning === b.warning &&
+    a.broken === b.broken &&
     JSON.stringify(a.bookmarks) === JSON.stringify(b.bookmarks) &&
     // Set once for a song and carried over as it is.
     a.sections === b.sections);

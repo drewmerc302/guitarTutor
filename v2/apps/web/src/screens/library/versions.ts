@@ -13,9 +13,9 @@ export interface Song {
 /** How much a version gives to play with: a tab with its rhythm before one read off a page, and that before words with chords. */
 const rank = (r: LibraryRow): number => (songKind(r) === "sheet" ? 3 : r.source === "PDF" ? 2 : r.source.startsWith("Guitar Pro") ? 0 : 1);
 
-/** The version to open first: the one played last, else the one that gives the most, without warnings if there is one. */
+/** The version to open first: one whose rhythm holds, of those the one played last, else the one that gives the most, without warnings if there is one. */
 const before = (a: LibraryRow, b: LibraryRow, place: (id: string) => number): number =>
-  Number(a.lastPlayed === null) - Number(b.lastPlayed === null) || (b.lastPlayed ?? "").localeCompare(a.lastPlayed ?? "") || place(a.id) - place(b.id) || rank(a) - rank(b) || Number(a.warning) - Number(b.warning);
+  Number(a.broken === true) - Number(b.broken === true) || Number(a.lastPlayed === null) - Number(b.lastPlayed === null) || (b.lastPlayed ?? "").localeCompare(a.lastPlayed ?? "") || place(a.id) - place(b.id) || rank(a) - rank(b) || Number(a.warning) - Number(b.warning);
 
 /**
  * The rows with the versions of a song brought together. They keep the order they come in: a song stands where its newest version

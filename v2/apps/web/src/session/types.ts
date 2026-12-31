@@ -1153,8 +1153,10 @@ export interface LibraryRow {
   file?: string;
   bestBpm: number | null;
   lastPlayed: IsoDate | null;
-  /** True when the import found something the player should know. */
+  /** True when the import found something the player should know of the track that is played, in more than a few bars. */
   warning: boolean;
+  /** True for a song whose file has a broken rhythm (doubts.ts): most of its notes are lost when it is played. */
+  broken?: boolean;
   /** The day it was added; left out for a saved view, which keeps none. */
   added?: IsoDate;
   /** True for a song that is a chord sheet: it opens in Practice. */

@@ -193,6 +193,7 @@ export function storedItemOf(v: unknown): StoredItem | undefined {
       ...(v.named === true ? { named: true as const } : {}),
       ...(bookmarks.length === 0 ? {} : { bookmarks }),
       ...(sections === undefined ? {} : { sections }),
+      ...(isNum(v.bars) && v.bars > 0 ? { bars: v.bars } : {}),
       ...(sheet === undefined ? {} : { sheet }),
       ...(timing === undefined ? {} : { timing }),
     };

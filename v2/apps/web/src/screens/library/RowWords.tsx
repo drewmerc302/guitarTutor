@@ -150,7 +150,7 @@ export function RowFacts({ row, song, openAt, first, lists = "" }: { row: Librar
             <span className="lib-warn-mark" aria-hidden="true">
               !
             </span>
-            Import had warnings
+            {row.broken === true ? "The rhythm in this file is broken" : "Import had warnings"}
           </span>
         ) : null}
         {shown.map((m) => {

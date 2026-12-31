@@ -106,6 +106,8 @@ export interface SongItem {
   bookmarks?: readonly Bookmark[];
   /** The names in the file, empty when it has none; left out on items stored before they were kept, until they are read from the piece. */
   sections?: readonly SongSection[];
+  /** How many bars the file has; left out on items stored before it was kept, until it is read from the piece. */
+  bars?: number;
   /** The words and chords of a song that came as a chord sheet. It has no track: Practice plays it, not the player. */
   sheet?: ChordSheet;
   /** How long each of its chords lasts, once the player has tapped them along with the recording. */

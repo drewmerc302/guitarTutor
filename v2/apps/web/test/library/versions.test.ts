@@ -25,6 +25,11 @@ describe("songsOf", () => {
     expect(songsOf(played, ["item-5", "item-3"])[0]?.lead.id).toBe("item-5");
   });
 
+  it("opens one with a broken rhythm last, even when it was played", () => {
+    const broken = { ...tab, broken: true, warning: true, lastPlayed: "2026-12-20" as const };
+    expect(ids(songsOf([sheet, pdf, broken], []))).toEqual([["item-3", "item-5", "item-1"]]);
+  });
+
   it("puts a song where its newest version is, also when the oldest come first", () => {
     expect(songsOf([...rows].reverse(), [], "added", true).map((s) => s.lead.id)).toEqual(["item-4", "item-1"]);
     // Ordered by when they were played, it stands where the version that it opens does.

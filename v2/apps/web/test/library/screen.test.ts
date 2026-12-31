@@ -103,6 +103,20 @@ describe("the list", () => {
     expect((await draw(screen, { state: { library: listed(some.slice(0, 1)) } })).text).not.toContain("without sound");
   });
 
+  it("says which files have a broken rhythm, whether the song is there in another file, and offers to delete them", async () => {
+    const some = [row(1, { title: "Lick 1", artist: null, file: "Lick1.gp5", broken: true, warning: true }), row(2, { title: "Lick 1", artist: null, file: "Lick1.pdf", source: "PDF" }), row(3, { title: "Tin Roof", broken: true, warning: true })];
+    const { tag, text } = await draw(screen, { state: { library: listed(some) } });
+    expect(text).toContain("2 files have a broken rhythm: their bars hold far more notes than fit in them. You have 1 of them in another file too.");
+    expect(buttons(tag)).toContain("Delete these 2 files");
+    // The lick is one row, which opens the PDF: only the other song is marked.
+    expect(all(tag, (t) => t.attrs["data-warning"] !== undefined)).toHaveLength(1);
+    expect(text).toContain("The rhythm in this file is broken");
+    // The same file as a PDF, which has an artist besides.
+    const named = [some[0] as LibraryRow, { ...(some[1] as LibraryRow), artist: "The Fixtures" }];
+    expect((await draw(screen, { state: { library: listed(named) } })).text).toContain("You have this song in another file too.");
+    expect((await draw(screen, { state: { library: listed(some.slice(1, 2)) } })).text).not.toContain("broken");
+  });
+
   it("puts rename, export and delete one step away", async () => {
     const { tag } = await draw(screen, { state: { library: listed(rows) } });
     const names = buttons(tag);
