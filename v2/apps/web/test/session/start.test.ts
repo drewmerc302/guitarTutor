@@ -129,13 +129,14 @@ describe("the demo piece", () => {
     const sheets = library.getState().rows.filter((row) => row.sheet === true);
     expect(sheets.map((row) => row.title)).toEqual(["House of the Rising Sun"]);
     const id = sheets[0]?.id ?? "";
+    expect(library.getState().demo.sheet).toEqual({ id, here: true });
     must(await library.commands.openItem(id));
     const { drill, tempo, strumming } = practice.getState();
     expect(drill.problem).toBeNull();
     expect(strumming.progression.chords.every((c) => c.diagram !== null)).toBe(true);
     expect([strumming.progression.keyLabel, strumming.grid.slots.length, tempo]).toEqual(["A minor", 6, 76]);
     must(await library.commands.deleteItem(id));
-    expect(library.getState().demo).toMatchObject({ here: true, all: false });
+    expect(library.getState().demo).toMatchObject({ here: true, all: false, sheet: { here: false } });
     await first.session.flush();
     const next = await sessionRig({ demo: true, demoSheets: true, storage, subjects: first.subjects });
     expect(next.session.library.getState().rows).toHaveLength(1);

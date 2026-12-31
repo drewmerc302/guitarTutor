@@ -54,6 +54,9 @@ describe("the plain look", () => {
       "screens/practice/practice.css: practice-added",
       // The chord up next, in the last beats before it.
       "screens/practice/practice.css: practice-flash",
+      // The picture of a chord sheet that rolls up, beside the one of a song, and its chord of now.
+      "screens/practice/practice.css: sheet-roll",
+      "screens/practice/practice.css: sheet-now",
       // The picture of a song playing along, over the drills: what the app is for, as it looks while the music goes.
       "screens/practice/practice.css: song-roll",
       "screens/practice/practice.css: song-first",

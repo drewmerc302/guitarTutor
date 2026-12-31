@@ -39,7 +39,7 @@ test("the songs are over the drills, and Show me opens the demo with a tour of f
   await openApp(page, { hash: "#/practice", demo: true });
   const band = page.locator('[data-part="song-band"]');
   await expect(band.getByRole("link", { name: "Add a song" })).toHaveAttribute("href", "#/library");
-  await band.getByRole("button", { name: /^Show me/ }).click();
+  await band.getByRole("button", { name: "Show me, with a demo song" }).click();
   await expect(page).toHaveURL(/#\/play$/);
   const tour = page.locator('[data-part="tour"]');
   for (const [step, name] of ["Play along", "Jump to the solo", "Slow it down", "Loop the hard bars", "Now a song of yours"].entries()) {
@@ -55,6 +55,12 @@ test("the songs are over the drills, and Show me opens the demo with a tour of f
   await expect(page).toHaveURL(/#\/library$/);
   await expect(tour).toHaveCount(0);
   await expect(page.locator('[data-part="open-song"]')).toContainText("Back to Amazing Grace");
+  // The chord sheet has its own way in, also after it was deleted.
+  await withSession(page, (s) => s.library.commands.deleteItem(s.library.getState().demo.sheet?.id ?? ""));
+  await page.goto("/#/practice");
+  await band.getByRole("button", { name: "Show me a chord sheet" }).click();
+  await expect(page).toHaveURL(/#\/practice\/songs$/);
+  await expect(page.locator("main")).toContainText("House of the Rising Sun");
   // Nothing open in the player: its address gives way to the songs.
   await withSession(page, (s) => s.library.commands.deleteItem(s.library.getState().demo.id));
   await page.goto("/#/play");

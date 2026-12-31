@@ -545,7 +545,7 @@ export function createLibrary(core: Core, deps: LibraryDeps): Library {
     });
     return {
       status,
-      demo: { id: DEMO_ID, here: has(DEMO_ID), all: (core.deps.demo === undefined || has(DEMO_ID)) && shippedSheets.every((s) => has(s.id)) },
+      demo: { id: DEMO_ID, here: has(DEMO_ID), all: (core.deps.demo === undefined || has(DEMO_ID)) && shippedSheets.every((s) => has(s.id)), ...(shippedSheets[0] === undefined ? {} : { sheet: { id: shippedSheets[0].id, here: has(shippedSheets[0].id) } }) },
       rows: memo("found", [all, hits, kind, sort, turned, savedSort, lately], () => {
         const hit = new Set([...hits.songs.found, ...hits.saved.found]);
         const found = all.filter((r) => (kind === null || r.kind === kind) && hit.has(r));

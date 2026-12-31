@@ -49,9 +49,11 @@ async function watch(page: Page): Promise<string[]> {
   return heard;
 }
 
-test("the picture of the song moves on the page all practice starts from", async ({ page }) => {
+test("the pictures of a tab and of a chord sheet move on the page all practice starts from", async ({ page }) => {
   await page.goto(`${base}/#/practice`);
-  await expect.poll(() => page.locator(".song-picture").evaluate((el) => el.getAnimations({ subtree: true }).filter((a) => a.playState === "running").length)).toBeGreaterThanOrEqual(7);
+  for (const [picture, parts] of [[".song-picture", 7], [".sheet-picture", 15]] as const) {
+    await expect.poll(() => page.locator(picture).evaluate((el) => el.getAnimations({ subtree: true }).filter((a) => a.playState === "running").length)).toBeGreaterThanOrEqual(parts);
+  }
 });
 
 test("imports, plays, saves a copy and shows every screen with nothing refused", async ({ page }) => {

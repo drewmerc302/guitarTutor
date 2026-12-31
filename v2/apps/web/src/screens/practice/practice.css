@@ -2512,10 +2512,13 @@
   fill: var(--op-faded);
 }
 
-/* The songs over the drills: the words at the left, the moving picture at the right as high as they are. */
+/* The songs over the drills: the words at the left, and at the right a moving tab with its neck and a moving chord sheet:
+   two things the app does, so each has a box of its own. */
 .op .song-band {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 35rem);
+  grid-template-columns: minmax(0, 1fr) 24rem 13.5rem;
+  gap: calc(3 * var(--op-space));
+  padding: calc(2 * var(--op-space)) calc(2 * var(--op-space)) calc(2 * var(--op-space)) calc(5 * var(--op-space));
   border: var(--op-rule-plain) solid var(--op-ink);
   border-radius: var(--op-corner);
 }
@@ -2526,7 +2529,7 @@
   align-items: flex-start;
   justify-content: center;
   gap: calc(3 * var(--op-space));
-  padding: calc(4 * var(--op-space)) calc(5 * var(--op-space));
+  padding-block: calc(2 * var(--op-space));
 }
 
 .op .song-band h2 {
@@ -2553,6 +2556,11 @@
   color: var(--op-go-ink);
 }
 
+/* The way to all the songs, in a light shade of the main button: the songs themselves are beside it. */
+.op .song-band-all:not(:hover, :active) {
+  background: color-mix(in srgb, var(--op-go) 14%, var(--op-paper));
+}
+
 .op .song-band-steps {
   margin: 0;
   padding: 0;
@@ -2577,16 +2585,63 @@
   font: 900 0.9rem / 1 var(--op-font-display);
 }
 
-.op .song-picture {
-  display: block;
-  width: 100%;
+/* As high as the words, but no higher than this: higher, the sides of the tab are cut, and the yellow line with them. */
+.op .song-box {
+  position: relative;
+  box-sizing: border-box;
+  align-self: center;
   height: 100%;
-  border-left: var(--op-rule-plain) solid var(--op-ink);
+  min-height: 12.25rem;
+  max-height: 14rem;
+  border: var(--op-rule-plain) solid var(--op-ink);
+  border-radius: var(--op-corner);
+  overflow: clip;
 }
 
-/* The picture keeps its shape: narrower, it is lower. So it is with songs of the player's own and in a low window, and the drills move up. */
-.op .song-band[data-own] {
-  grid-template-columns: minmax(0, 1fr) minmax(0, 26rem);
+.op .song-picture {
+  position: absolute;
+  inset-block: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+}
+
+/* Chords over their words. */
+.op .sheet-picture {
+  --sheet-line: 3.25rem;
+}
+
+/* The line that is sung is the second in sight. */
+.op .sheet-roll {
+  position: absolute;
+  inset: 0 auto auto calc(2.5 * var(--op-space));
+  transform: translateY(calc(-5 * var(--sheet-line)));
+}
+
+.op .sheet-line {
+  display: flex;
+  align-items: flex-end;
+  height: var(--sheet-line);
+  margin: 0;
+  font: 500 1rem / 1.25 var(--op-font-text);
+  white-space: pre;
+}
+
+.op .sheet-at {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+.op .sheet-chord {
+  margin-left: -0.3rem;
+  padding: 0.0625rem 0.3rem;
+  border-radius: var(--op-corner);
+  font: 900 1.1875rem / 1.375rem var(--op-font-display);
+}
+
+.op .sheet-chord[data-first] {
+  background: var(--op-now);
 }
 
 @media (max-height: 60rem) {
@@ -2594,14 +2649,17 @@
     gap: calc(2 * var(--op-space));
   }
 
-  .op .song-band,
-  .op .song-band[data-own] {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 22rem);
+  .op .song-band {
+    grid-template-columns: minmax(0, 1fr) 20rem 13.5rem;
+  }
+
+  .op .song-box {
+    min-height: 10.25rem;
   }
 
   .op .song-band-words {
     gap: calc(2 * var(--op-space));
-    padding-block: calc(2 * var(--op-space));
+    padding-block: 0;
   }
 
   .op .hub-picture {
@@ -2738,6 +2796,22 @@
     animation-iteration-count: infinite;
   }
 
+  .op .sheet-picture:not([data-still]) :where(.sheet-roll, .sheet-chord) {
+    animation-duration: 14s;
+    animation-iteration-count: infinite;
+  }
+
+  .op .sheet-picture:not([data-still]) .sheet-roll {
+    animation-name: sheet-roll;
+    animation-timing-function: ease-in-out;
+  }
+
+  .op .sheet-picture:not([data-still]) .sheet-chord {
+    animation-name: sheet-now;
+    animation-timing-function: step-end;
+    animation-delay: calc((var(--sheet-at) - 14) * 1s);
+  }
+
   .op .song-picture:not([data-still]) .song-roll {
     animation-name: song-roll;
   }
@@ -2765,6 +2839,22 @@
   .op .song-picture:not([data-still]) .song-word {
     animation-name: song-word;
   }
+}
+
+/* The verse has fourteen chords, a second each; its lines begin at the chords 1, 2, 5, 8, 9 and 12. */
+@keyframes sheet-roll {
+  0%, 4.286% { transform: translateY(calc(-5 * var(--sheet-line))); }
+  7.143%, 25.71% { transform: translateY(calc(-6 * var(--sheet-line))); }
+  28.57%, 47.14% { transform: translateY(calc(-7 * var(--sheet-line))); }
+  50%, 54.29% { transform: translateY(calc(-8 * var(--sheet-line))); }
+  57.14%, 75.71% { transform: translateY(calc(-9 * var(--sheet-line))); }
+  78.57%, 97.14% { transform: translateY(calc(-10 * var(--sheet-line))); }
+  100% { transform: translateY(calc(-11 * var(--sheet-line))); }
+}
+
+@keyframes sheet-now {
+  0% { background-color: var(--op-now); }
+  7.143%, 100% { background-color: transparent; }
 }
 
 @keyframes song-roll {
@@ -2813,26 +2903,53 @@
   53%, 100% { opacity: 0; }
 }
 
+/* On a tablet the two share the place that one of them had, and the words keep theirs. */
+@container hub (max-width: 82rem) {
+  .op .song-band {
+    grid-template-columns: minmax(0, 1fr) 12.5rem 11.75rem;
+  }
+
+  .op .song-box {
+    min-height: 0;
+    max-height: 12.5rem;
+  }
+}
+
+/* The two in a row of their own, over the words. The neck and the tab run on to both sides of their box. */
 @container hub (max-width: 56rem) {
-  .op .song-band,
-  .op .song-band[data-own] {
-    grid-template-columns: minmax(0, 1fr);
-    overflow: clip;
+  .op .song-band {
+    grid-template-columns: minmax(0, 1fr) 13rem;
+    padding: calc(2 * var(--op-space));
+  }
+
+  .op .song-box {
+    order: -1;
+    height: clamp(11rem, 26dvh, 17rem);
+    max-height: none;
   }
 
   .op .song-band-words {
-    border-top: var(--op-rule-plain) solid var(--op-ink);
+    grid-column: 1 / -1;
+    padding: calc(2 * var(--op-space));
   }
 
-  /* All of the picture in its own shape, in the middle; the neck and the tab run on to both sides of the band. */
   .op .song-picture {
-    order: -1;
-    justify-self: center;
+    left: 50%;
     width: auto;
-    height: clamp(11rem, 26dvh, 17rem);
     aspect-ratio: 560 / 287;
-    border-left: 0;
     overflow: visible;
+    translate: -50% 0;
+  }
+}
+
+/* No room for both. */
+@container hub (max-width: 34rem) {
+  .op .song-band {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .op .song-box[data-box="sheet"] {
+    display: none;
   }
 }
 

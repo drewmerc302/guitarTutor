@@ -1250,7 +1250,7 @@ export interface LibraryState {
   /** `loading` until the saved library has been read. */
   status: "loading" | "ready";
   /** The demo piece (UX-05a): its id, and whether it is in the Library now (it can be deleted, and brought back). */
-  demo: { id: string; here: boolean; /** Whether everything that comes with the app is in the Library, the chord sheet as well. */ all: boolean };
+  demo: { id: string; here: boolean; /** Whether everything that comes with the app is in the Library, the chord sheet as well. */ all: boolean; /** The chord sheet that comes with it, likewise. */ sheet?: { id: string; here: boolean } };
   /** Rows that match the search and kind: the songs in the order of `sort`, what was saved in that of `savedSort`. */
   rows: readonly LibraryRow[];
   /** Items in the library before searching. */
