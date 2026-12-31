@@ -1,6 +1,6 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { MATRIX, isMatrix, specsFor, unknownSpecs } from "../../scripts/e2e-areas";
+import { EVERY_PUSH, MATRIX, isMatrix, specsFor, unknownSpecs } from "../../scripts/e2e-areas";
 
 const SPECS = [
   "added-note.spec.ts",
@@ -146,6 +146,27 @@ describe("specsFor", () => {
     expect(run(["e2e/support/app.ts"]).all).toBe(true);
     expect(run(["test/support/takeover.ts"]).all).toBe(true);
     expect(run(["../../packages/contracts/src/index.ts"]).all).toBe(true);
+  });
+
+  it("runs the specs that import a helper of the browser tests for a change to it", () => {
+    const e2e = new URL("../../e2e/", import.meta.url);
+    const read = (path: string): string => readFileSync(new URL(path, e2e), "utf8");
+    const helpers = readdirSync(new URL("support/", e2e)).map((f) => f.replace(/\.ts$/, ""));
+    /** The helpers a file imports, and the ones those import. */
+    const uses = (text: string): string[] => helpers.filter((h) => new RegExp(`"\\./(?:support/)?${h}"`).test(text)).flatMap((h) => [h, ...uses(read(`support/${h}.ts`))]);
+    for (const spec of readdirSync(e2e).filter((f) => f.endsWith(".spec.ts"))) {
+      for (const helper of uses(read(spec))) {
+        const plan = run([`e2e/support/${helper}.ts`]);
+        expect(plan.all || plan.specs.includes(spec), `${spec} uses ${helper}`).toBe(true);
+      }
+    }
+  });
+
+  it("adds the size checks and the look at the whole app before a push, but nothing for docs alone", () => {
+    const push = (changed: string[]) => specsFor(changed, SPECS, { sizes: false, push: true });
+    expect(push(["src/screens/practice/SongBand.tsx"]).specs).toEqual(expect.arrayContaining([...EVERY_PUSH, "fit-practice.spec.ts", "sizes.spec.ts"]));
+    expect(EVERY_PUSH.filter((s) => !SPECS.includes(s))).toEqual([]);
+    expect(push(["README.md"]).specs).toEqual([]);
   });
 
   it("drops a spec that no longer exists", () => {

@@ -1,0 +1,57 @@
+/**
+ * `pnpm push:check [--full] [commit]`
+ *
+ * Tests a commit (default: the last one here) in a checkout of its own, so that work in this one goes on meanwhile: a
+ * browser test run is spoiled by an edit to the files it serves.
+ *
+ * Without `--full`, what a push needs: types, package APIs, lint, all unit tests, and the browser tests for what changed
+ * since `origin/master` (`e2e:changed --push`). With `--full`, every browser test: run it right after the push.
+ *
+ * The other checkout is `<main checkout>-tests` (GT_TEST_COPY names another). It is made on the first run and kept, and
+ * nothing is ever edited there. The lock every heavy run shares (scripts/locked.ts) is held from before the checkout
+ * changes commit until the last test, so two of these take turns.
+ */
+import { execFileSync, spawnSync } from "node:child_process";
+import { existsSync } from "node:fs";
+import { dirname } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const repo = fileURLToPath(new URL("../..", import.meta.url));
+const git = (cwd: string, ...args: string[]): string => execFileSync("git", ["-C", cwd, ...args], { encoding: "utf8" }).trim();
+
+const args = process.argv.slice(2);
+const full = args.includes("--full");
+const commit = git(repo, "rev-parse", "--verify", `${args.find((a) => !a.startsWith("--")) ?? "HEAD"}^{commit}`);
+const copy = process.env.GT_TEST_COPY ?? `${dirname(git(repo, "rev-parse", "--path-format=absolute", "--git-common-dir"))}-tests`;
+
+const began = Date.now();
+const since = (from: number): string => `${((Date.now() - from) / 60_000).toFixed(1)} min`;
+
+/** Runs one step in the copy, and ends here if it fails. */
+function step(name: string, command: string, ...rest: string[]): void {
+  const start = Date.now();
+  console.log(`\n== ${name}`);
+  const { status } = spawnSync(command, rest, { cwd: `${copy}/v2`, stdio: "inherit" });
+  if (status !== 0) {
+    console.error(`\nNOT READY: ${name} failed for ${commit.slice(0, 8)}, after ${since(began)}.`);
+    process.exit(1);
+  }
+  console.log(`== ${name}: passed, ${since(start)}`);
+}
+
+if (!existsSync(copy)) git(repo, "worktree", "add", "--detach", copy, commit);
+const edited = git(copy, "status", "--porcelain");
+if (edited !== "") {
+  console.error(`${copy} is for tests only, but holds changes. Look at them, then remove them:\n${edited}`);
+  process.exit(2);
+}
+git(copy, "checkout", "--detach", "--quiet", commit);
+console.log(`Testing ${git(copy, "log", "-1", "--format=%h %s")}\nin ${copy}`);
+
+step("Packages", "pnpm", "install", "--frozen-lockfile", "--prefer-offline");
+if (full) step("Every browser test", "pnpm", "e2e:all");
+else {
+  step("Types, package APIs, lint and unit tests", "pnpm", "verify");
+  step("Browser tests for what changed", "pnpm", "e2e:changed", "--push");
+}
+console.log(`\nREADY: ${commit.slice(0, 8)} passed, in ${since(began)}.`);

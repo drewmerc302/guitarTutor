@@ -5,11 +5,14 @@
  * - `core`: what the screens do.
  * - `matrix`: the screens at several window sizes. It matters when a layout changes.
  * - `slow`: tests tagged @slow. Damaged and oversized files, the audio and timing engine, the frame rate. They matter
- *   when their own code changes, and before a push.
+ *   when their own code changes.
  *
  * A changed file maps to the specs of its area, and to the slow tests of those specs where the area says so. `--sizes`
  * adds the area's size checks. A file this map cannot place runs all of `core` (`all`). `pnpm e2e` is core and matrix:
- * run it once before a merge. `pnpm e2e:all` is everything: run it before a push.
+ * run it once before a merge. `pnpm e2e:all` is everything.
+ *
+ * Before a push, `--push`: the size checks too, the specs that look at the whole app (`EVERY_PUSH`), and everything for a
+ * file this map cannot place. `pnpm push:check` runs that beside the work, and `pnpm push:check --full` everything after.
  *
  * Paths are relative to apps/web.
  */
@@ -18,6 +21,9 @@
 export const MATRIX = /^(fit-[a-z]+|sizes)\.spec\.ts$/;
 
 export const isMatrix = (spec: string): boolean => MATRIX.test(spec);
+
+/** What a push runs whatever changed: the app as it is shipped, its start, the page it opens on, and every page at once. */
+export const EVERY_PUSH = ["app", "built", "hub", "shell", "start"].map((n) => `${n}.spec.ts`);
 
 interface Area {
   /** Path prefixes, relative to apps/web. The first area with a matching prefix wins, so a file goes before its folder. */
@@ -59,8 +65,14 @@ const AREAS: readonly Area[] = [
   { paths: ["src/audio/"], specs: ["audio", "transport"], slow: true },
   // Reading files
   { paths: ["src/import/", "src/harness/", "src/session/host/"], specs: IMPORT, slow: true },
+  // The session the page-side harnesses share
+  { paths: ["test/session/fake.ts"], specs: [...EXPLORE, ...PLAY, ...LIBRARY, "practice", "shell"], sizes: ["fit-explore", "fit-play", "fit-practice", "fit-shell", "sizes"] },
   // Helpers of a few specs; the other helpers in e2e/support serve them all
-  { paths: ["e2e/support/fit.ts", "e2e/support/together.ts"], specs: ["fit-explore", "fit-play", "fit-practice", "fit-shell", "sizes"] },
+  { paths: ["e2e/support/controls.ts"], specs: ["controls", "fit-practice", "library-bulk"] },
+  { paths: ["e2e/support/look.ts"], specs: ["controls", "explore", "fit-practice", "library-bulk", "shell"] },
+  { paths: ["e2e/support/layout.ts"], specs: ["added-note", "controls", "explore", "fit-play", "fit-shell", "library", "parts", "play", "practice", "shell", "sizes"] },
+  { paths: ["e2e/support/fit.ts"], specs: ["fit-explore", "fit-play", "fit-practice", "fit-shell", "sizes"] },
+  { paths: ["e2e/support/together.ts"], specs: ["explore", "fit-explore", "fit-play", "fit-practice"] },
   { paths: ["e2e/support/hostile.ts"], specs: ["hostile", "library-bulk"], slow: true },
   { paths: ["e2e/support/audio-check.ts", "e2e/support/transport-check.ts"], specs: ["audio", "transport"], slow: true },
   // The session, file by file: each belongs to the screens whose state it holds
@@ -95,9 +107,12 @@ const AREAS: readonly Area[] = [
 const IGNORED = [
   /\.md$/,
   /^test\/.*\.test\.tsx?$/,
+  // Helpers of unit tests alone
+  /^test\/(session\/rig|transport\/harness|design\/keys)\.ts$/,
   /^\.\.\/\.\.\/packages\/([a-z]+\/test|testkit)\//,
   /^docs\//,
   /^scripts\/e2e-/,
+  /^\.\.\/\.\.\/scripts\//,
   /^src\/session\/types\.ts$/,
 ];
 
@@ -107,7 +122,7 @@ const BASELINE = /^e2e\/__screenshots__\/([a-z0-9-]+\.spec\.ts)\//;
 /** Names in the map that are no spec: a spec was renamed or removed and the map was not. */
 export const unknownSpecs = (specs: readonly string[]): string[] => [...new Set(AREAS.flatMap((a) => [...a.specs, ...(a.sizes ?? [])]))].map((n) => `${n}.spec.ts`).filter((n) => !specs.includes(n));
 
-export function specsFor(changed: readonly string[], specs: readonly string[], opts: { sizes: boolean }): { specs: string[]; all: boolean; slow: boolean; unplaced?: string } {
+export function specsFor(changed: readonly string[], specs: readonly string[], opts: { sizes: boolean; push?: boolean }): { specs: string[]; all: boolean; slow: boolean; unplaced?: string } {
   const wanted = new Set<string>();
   let slow = false;
   for (const file of changed) {
@@ -121,7 +136,8 @@ export function specsFor(changed: readonly string[], specs: readonly string[], o
     if (area === undefined) return { specs: [], all: true, slow: false, unplaced: file };
     for (const name of area.specs) wanted.add(`${name}.spec.ts`);
     if (area.slow) slow = true;
-    if (opts.sizes) for (const name of area.sizes ?? []) wanted.add(`${name}.spec.ts`);
+    if (opts.sizes || opts.push === true) for (const name of area.sizes ?? []) wanted.add(`${name}.spec.ts`);
   }
+  if (opts.push === true && wanted.size > 0) for (const spec of EVERY_PUSH) wanted.add(spec);
   return { specs: [...wanted].filter((s) => specs.includes(s)).sort(), all: false, slow };
 }
