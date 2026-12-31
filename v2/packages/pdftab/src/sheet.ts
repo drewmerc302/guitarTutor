@@ -57,7 +57,7 @@ const HEADING = /^\[\s*([^\]]{1,60}?)\s*\]\s*(.*)$/;
 /** A heading without brackets: one of the names that parts of songs have, alone on its line or before a colon. */
 const PLAIN_HEADING = /^((?:intro|verse|pre[- ]?chorus|chorus|post[- ]?chorus|refrain|bridge|solo|guitar solo|interlude|instrumental|break|hook|outro|ending|coda|tag)(?:\s*\d{1,2})?)\s*(?::\s*(.*))?$/i;
 /** What a browser prints on a page, and what a tab site adds to one. */
-const JUNK = /https?:\/\/|www\.|^page\s+\d+|^\d+\s*\/\s*\d+$|^\d{1,2}\/\d{1,2}\/\d{2,4}\b/i;
+const JUNK = /https?:\/\/|www\.|^page\s+\d+|^\d+\s*\/\s*\d+$|(?<![@\w.-])(?:[\w-]+\.)+(?:com|net|org)\b(?!@)|^\d{1,2}\/\d{1,2}\/\d{2,4}\b/i;
 /** A part that is about the song and not of it: which chords it has, how to strum it. */
 const ABOUT = /^(?:chords?(?: used)?|chord (?:shapes|diagrams|chart)|tuning|capo|key|tempo|basic pattern|strum\w*(?: pattern)?|legend|notes?)$/i;
 const FINGERING = /(?:^|\s)[([]?(?:[xX0-9](?:[- ]?[xX0-9]){5})[)\]]?(?=\s|$)/;

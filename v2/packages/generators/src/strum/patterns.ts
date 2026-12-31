@@ -2,7 +2,7 @@ import type { TimeSignature, TripletHand } from "@gt/contracts";
 
 /**
  * One bundled, graded strum pattern. All patterns were written for this
- * project in the grammar of `parsePattern`; no outside pattern list was used.
+ * project in the grammar of `parsePattern`.
  * @public
  */
 export interface StrumPreset {
