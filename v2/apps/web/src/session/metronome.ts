@@ -4,9 +4,9 @@
  * tick, so it needs no frame loop of its own.
  */
 
-import type { Click, MetronomeConfig } from "@gt/contracts";
+import type { BackingPlan, Click, MetronomeConfig } from "@gt/contracts";
 import { clicks, trainerTempo } from "@gt/generators";
-import { visualAudioTime } from "../audio";
+import { visualAudioTime, type Mix } from "../audio";
 import { START_LEAD_SECONDS, createScheduler, type RuntimeDeps } from "../transport";
 
 /** Where the metronome is, as heard. */
@@ -16,13 +16,20 @@ export interface MetronomePlace {
   elapsedSeconds: number;
 }
 
+/** Drums that play the bars of the metronome, a round of them, and whether its clicks sound too. */
+export interface MetronomeDrums {
+  readonly round: BackingPlan;
+  readonly mix: Mix;
+  readonly click: boolean;
+}
+
 export interface Metronome {
   readonly running: boolean;
   /** The bar it is in, from 1, and once it has stopped the bar it stopped in. */
   readonly bar: number;
-  start(cfg: MetronomeConfig): void;
+  start(cfg: MetronomeConfig, drums?: MetronomeDrums): void;
   /** Changes a running metronome without losing the bar and beat. */
-  update(cfg: MetronomeConfig): void;
+  update(cfg: MetronomeConfig, drums?: MetronomeDrums): void;
   stop(): void;
   place(): MetronomePlace;
   dispose(): void;
@@ -43,6 +50,7 @@ function barStart(cfg: MetronomeConfig, bar: number): number {
 
 export function createMetronome(deps: MetronomeDeps): Metronome {
   let cfg: MetronomeConfig | undefined;
+  let drums: MetronomeDrums | undefined;
   let scheduler: ReturnType<typeof createScheduler> | undefined;
   /** Context time of the first click. */
   let origin = 0;
@@ -63,7 +71,8 @@ export function createMetronome(deps: MetronomeDeps): Metronome {
   }
 
   function plan(c: MetronomeConfig, from: number, cut: "none" | "unstarted"): void {
-    scheduler?.start({ sources: { metronome: c, speed: 1 }, metronome: true, origin, from }, cut);
+    const sources = { metronome: c, speed: 1, ...(drums === undefined ? {} : { metronomeDrums: drums.round }) };
+    scheduler?.start({ sources, metronome: true, origin, from, ...(drums === undefined ? {} : { mix: drums.mix }), ...(drums?.click === false ? { filter: (e) => e.voice !== "click" } : {}) }, cut);
   }
 
   function stop(): void {
@@ -93,7 +102,8 @@ export function createMetronome(deps: MetronomeDeps): Metronome {
     get bar() {
       return bar;
     },
-    start(next) {
+    start(next, playing) {
+      drums = playing;
       const audio = deps.audio();
       scheduler ??= createScheduler({
         now: audio.clock.now,
@@ -110,7 +120,8 @@ export function createMetronome(deps: MetronomeDeps): Metronome {
       origin = audio.clock.now() + START_LEAD_SECONDS;
       plan(next, 0, "none");
     },
-    update(next) {
+    update(next, playing) {
+      drums = playing;
       const old = cfg;
       if (old === undefined) return;
       cfg = next;

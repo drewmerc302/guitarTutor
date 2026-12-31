@@ -1,7 +1,7 @@
 import type { AudioEvent } from "@gt/contracts";
 import { slotTicks } from "@gt/generators";
 import { describe, expect, it } from "vitest";
-import { NO_BAND, bandPlan, beatFor, beatsFor, mixOf, readBand, swingWith, type Band } from "../../src/session/band";
+import { NO_BAND, NO_DRUMS, bandPlan, beatFor, beatsFor, mixOf, readBand, readDrums, swingWith, type Band } from "../../src/session/band";
 import { PRESETS, patternOf } from "../../src/session/make";
 import { chordOf } from "../../src/session/music";
 import { createMemoryStorage } from "../../src/session/storage/memory";
@@ -70,6 +70,98 @@ async function playing(): Promise<SessionRig> {
   r.world.seconds(1);
   return r;
 }
+
+describe("the drums of the metronome", () => {
+  const clicking = async (r: SessionRig): Promise<void> => {
+    must(r.session.practice.commands.changeDrill("click"));
+    r.session.practice.commands.setTempo(120);
+    must(r.session.practice.commands.start("click"));
+    await Promise.resolve();
+  };
+
+  it("play its bars with the click or without it, and none is the click as it was", async () => {
+    const r = await sessionRig();
+    const { commands, getState } = r.session.practice;
+    await clicking(r);
+    r.world.seconds(2);
+    expect(heard(r, "drum")).toEqual([]);
+    expect(getState().metronome.drums).toMatchObject({ beat: null, click: true });
+    commands.setDrumBeat("rock");
+    r.world.seconds(4);
+    const [first = 0] = heard(r, "click");
+    const kicks = r.sink.voices.filter((v) => v.event.voice === "drum" && v.event.piece === "kick").map((v) => (v.start - first) / 2);
+    // A bar lasts two seconds, and each begins with a kick on the click.
+    expect(kicks.filter((k) => Math.abs(k - Math.round(k)) < 1e-6).length).toBeGreaterThanOrEqual(2);
+    commands.setDrumClick(false);
+    r.world.seconds(0.2);
+    const clicksBefore = heard(r, "click").length;
+    const drumsBefore = heard(r, "drum").length;
+    r.world.seconds(4);
+    expect(heard(r, "click")).toHaveLength(clicksBefore);
+    expect(heard(r, "drum").length).toBeGreaterThan(drumsBefore + 15);
+    commands.setDrumBeat(null);
+    r.world.seconds(1);
+    expect(heard(r, "click").length).toBeGreaterThan(clicksBefore);
+  });
+
+  it("go with the beats in a bar: another beat where the chosen one does not fit, none in five, and the chosen one again in four", async () => {
+    const r = await sessionRig();
+    const { commands, getState } = r.session.practice;
+    must(commands.changeDrill("click"));
+    commands.setDrumBeat("shuffle");
+    commands.setDrumClick(false);
+    const now = (): unknown => getState().metronome.drums;
+    expect(getState().metronome.drums.beats).toHaveLength(6);
+    expect(getState().drill.title).toBe("Shuffle drums");
+    commands.setBeats(3);
+    expect(now()).toMatchObject({ beat: "waltz", click: false });
+    commands.setBeats(5);
+    expect(now()).toMatchObject({ beat: null, beats: [] });
+    expect(getState().drill.title).toBe("Just a click");
+    // Without drums the click is heard, whatever was chosen for it.
+    must(commands.start("click"));
+    r.world.seconds(2);
+    expect(heard(r, "click").length).toBeGreaterThan(1);
+    expect(heard(r, "drum")).toEqual([]);
+    commands.setBeats(6);
+    expect(now()).toMatchObject({ beat: "six-eight-rock" });
+    commands.setBeats(4);
+    expect(now()).toMatchObject({ beat: "shuffle", click: false });
+    commands.setDrumBeat("waltz");
+    expect(now()).toMatchObject({ beat: "shuffle" });
+  });
+
+  it("bring their swing to the eighths of the click, which can be set after that", async () => {
+    const r = await sessionRig();
+    const { commands, getState } = r.session.practice;
+    must(commands.changeDrill("click"));
+    commands.setDrumBeat("shuffle");
+    commands.setSubdivision(2);
+    expect(getState().metronome.swing).toBe(67);
+    commands.setSwing(60);
+    commands.setDrumClick(false);
+    expect(getState().metronome.swing).toBe(60);
+    commands.setDrumBeat("rock");
+    expect(getState().metronome.swing).toBe(50);
+  });
+
+  it("are there again at the next visit", async () => {
+    const first = await sessionRig();
+    const { commands } = first.session.practice;
+    must(commands.changeDrill("click"));
+    commands.setDrumBeat("half-time");
+    commands.setDrumClick(false);
+    await Promise.resolve();
+    const second = await sessionRig({ subjects: first.subjects });
+    must(second.session.practice.commands.changeDrill("click"));
+    expect(second.session.practice.getState().metronome.drums).toMatchObject({ beat: "half-time", click: false });
+  });
+
+  it("are read back only where they make sense", () => {
+    expect(readDrums({ beat: "rock", click: false })).toEqual({ beat: "rock", click: false });
+    for (const bad of [undefined, null, 3, {}, { beat: "polka", click: false }]) expect(readDrums(bad)).toEqual(NO_DRUMS);
+  });
+});
 
 describe("the band of a progression", () => {
   it("is silent until it is asked for, and the click gives way to the drums until it is asked for too", async () => {

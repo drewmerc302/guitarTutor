@@ -2,14 +2,16 @@ import type {
   AudioSources,
   BarSpan,
   ClickAudioEvent,
+  DrumAudioEvent,
+  DrumHit,
   MetronomeConfig,
   Seconds,
   TimeRange,
   Timeline,
 } from "@gt/contracts";
-import { clicks } from "@gt/generators";
+import { clicks, trainerTempo } from "@gt/generators";
 import { ticksToSeconds } from "@gt/timeline";
-import { CLICK_SECONDS, CLICK_VELOCITY } from "./constants.js";
+import { CLICK_SECONDS, CLICK_VELOCITY, DRUM_SECONDS } from "./constants.js";
 import { loopSpan, planLooped } from "./loop.js";
 import { clampSpeed, lowerBound, playSeconds } from "./time.js";
 
@@ -108,14 +110,16 @@ function lastBar(cfg: MetronomeConfig, first: number, keep: (start: Seconds) => 
   return lo;
 }
 
-/** Clicks of the metronome's own tempo and meter, found by a search over bars rather than a walk from bar 1. */
+/** The bars from `first` on that a window can touch, found by a search rather than a walk from bar 1. */
+function barsIn(cfg: MetronomeConfig, first: number, lo: Seconds, hi: Seconds): { from: number; to: number } {
+  const to = lastBar(cfg, first, (start) => start < hi + PAD);
+  return { from: Math.min(to, lastBar(cfg, first, (start) => start <= lo - PAD)), to };
+}
+
+/** Clicks of the metronome's own tempo and meter. */
 function metronomeSource(cfg: MetronomeConfig, speed: number): (lo: Seconds, hi: Seconds) => ClickAudioEvent[] {
   return (lo, hi) => {
-    const loN = lo * speed - PAD;
-    const hiN = hi * speed + PAD;
-    const first = 1 - cfg.countInBars;
-    const to = lastBar(cfg, first, (start) => start < hiN);
-    const from = Math.min(to, lastBar(cfg, first, (start) => start <= loN));
+    const { from, to } = barsIn(cfg, 1 - cfg.countInBars, lo * speed, hi * speed);
     const out: ClickAudioEvent[] = [];
     for (const c of clicks(cfg, from, to)) {
       if (!c.audible || c.level === "silent") continue;
@@ -153,4 +157,37 @@ export function clickEvents(sources: AudioSources, range: TimeRange): ClickAudio
     sources.timeline === undefined ? metronomeSource(cfg, speed) : timelineSource(cfg, sources.timeline, speed);
   const span = loopSpan(sources.loop, sources.timeline?.tempo ?? sources.tempo, speed);
   return planLooped(query, span, range.t0, range.t1);
+}
+
+/**
+ * The drums of `sources.metronomeDrums` with start times in
+ * `[range.t0, range.t1)`, in time order: bar `n` of the metronome plays bar
+ * `n - 1` of the round, counted round it, as long as the metronome's bar is.
+ * Silent bars have none, and none starts at or past the timer. Nothing is
+ * planned with a timeline or without a metronome, and a loop is ignored.
+ * @public
+ */
+export function metronomeDrumEvents(sources: AudioSources, range: TimeRange): DrumAudioEvent[] {
+  const { metronome: cfg, metronomeDrums: round } = sources;
+  if (cfg === undefined || round === undefined || round.bars < 1 || sources.timeline !== undefined || !(range.t0 < range.t1)) return [];
+  const speed = clampSpeed(sources.speed);
+  const [beats, unit] = round.meter;
+  const barTicks = (beats * 4 * round.ppq) / unit;
+  const out: DrumAudioEvent[] = [];
+  const { from, to } = barsIn(cfg, 1, range.t0 * speed, range.t1 * speed);
+  for (let bar = from; bar <= to; bar++) {
+    const start = barStart(cfg, bar);
+    if (isMutedBar(cfg, bar) || !Number.isFinite(start)) continue;
+    const perTick = (cfg.beatsPerBar * 60) / trainerTempo(cfg, bar) / barTicks;
+    const lead = ((bar - 1) % round.bars) * barTicks;
+    for (let i = lowerBound(round.drums.length, (k) => (round.drums[k] as DrumHit).tick, lead); i < round.drums.length; i++) {
+      const hit = round.drums[i] as DrumHit;
+      if (hit.tick >= lead + barTicks) break;
+      const nominal = start + (hit.tick - lead) * perTick;
+      const time = nominal / speed;
+      if (time < range.t0 || time >= range.t1 || (cfg.timerSeconds !== undefined && nominal >= cfg.timerSeconds)) continue;
+      out.push({ voice: "drum", time, duration: DRUM_SECONDS, velocity: hit.velocity, piece: hit.piece, ...(hit.key === undefined ? {} : { key: hit.key }) });
+    }
+  }
+  return out;
 }

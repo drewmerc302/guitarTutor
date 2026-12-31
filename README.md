@@ -122,7 +122,7 @@ The tuner is on each of these pages and on the metronome. It plays the tone of a
 
 <table>
   <tr>
-    <td width="50%" valign="top"><img src="docs/screenshots/v2/practice-metronome.png" alt="Metronome: a click of four beats, the first one loud, over the swinging arm" /><br /><b>A metronome with four sounds, accents, subdivisions, silent bars and a timer</b></td>
+    <td width="50%" valign="top"><img src="docs/screenshots/v2/practice-metronome.png" alt="Metronome: a click of four beats, the first one loud, over the swinging arm" /><br /><b>A metronome with four sounds, ten drum beats, accents, subdivisions, silent bars and a timer</b></td>
     <td width="50%" valign="top"><img src="docs/screenshots/v2/practice-keys.png" alt="All 12 keys: every C on the neck, one after another from the lowest, over the tab, with F next" /><br /><b>Cycle 4: notes, chords, scales, arpeggios and a lick through all twelve keys, in one place or up the whole neck</b></td>
   </tr>
 </table>

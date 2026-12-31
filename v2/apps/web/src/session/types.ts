@@ -892,6 +892,8 @@ export interface PracticeState {
     levels: readonly ClickLevel[];
     trainer: SpeedTrainer | null;
     silentBars: SilentBars | null;
+    /** The drums: the beat that plays (`null` is none), those there are for so many beats in a bar, and whether the click sounds along. */
+    drums: { beat: string | null; beats: readonly { value: string; label: string }[]; click: boolean };
     /** Stops by itself after this long, `null` for never. */
     timerSeconds: number | null;
   };
@@ -1020,6 +1022,10 @@ export interface PracticeCommands {
   setBeats(beatsPerBar: number): void;
   /** What the metronome of the Metronome page sounds like; every other click stays the plain one. At rest it is heard once, loud and then normal. */
   setClickSound(sound: ClickSound): void;
+  /** A drum beat of the metronome by its id, or none. The eighths of the click swing as it does. */
+  setDrumBeat(beat: string | null): void;
+  /** Whether the click sounds along with the drum beat. */
+  setDrumClick(on: boolean): void;
   /** Clicks per beat. */
   setSubdivision(subdivision: Subdivision): void;
   /** Swing in percent, 50 to 75. */

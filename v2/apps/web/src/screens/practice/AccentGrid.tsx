@@ -54,6 +54,7 @@ const Click = memo(function Click({ index, subdivision, level, current, stop, cy
 export function AccentGrid(): ReactNode {
   const levels = usePractice((s) => s.metronome.levels);
   const subdivision = usePractice((s) => s.metronome.subdivision);
+  const drumsAlone = usePractice((s) => s.metronome.drums.beat !== null && !s.metronome.drums.click);
   const click = usePracticeBeat((b) => b.click);
   const { practice } = useCommands();
   const hint = useId();
@@ -89,7 +90,7 @@ export function AccentGrid(): ReactNode {
         ))}
       </div>
       <p id={hint} className="practice-hint">
-        Press a click to make it louder or softer: loud, normal, soft, silent.
+        {drumsAlone ? "The drums play without the click. The boxes show the beat." : "Press a click to make it louder or softer: loud, normal, soft, silent."}
       </p>
     </div>
   );

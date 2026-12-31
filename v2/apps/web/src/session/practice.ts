@@ -19,7 +19,7 @@ import { TURNS, UP, drillMade, drillTitle, hasShape, keyFrets, stringNames, with
 import { ALL_BOXES, choiceOf, type Explorer } from "./explore";
 import { FIRST_KEY, keyChoice, readJson, readKey, readNote } from "./keys";
 import { NAME_MAX_CHARS, clipText, type PreparedPiece } from "./host/protocol";
-import { BAND_PARTS, NO_BAND, bandPlan, bandPlays, beatFor, beatsFor, isBand, mixOf, readBand, swingWith, type Band } from "./band";
+import { BAND_PARTS, NO_BAND, NO_DRUMS, bandPlan, bandPlays, beatFor, beatsFor, drumBeats, drumRound, drumsFor, isBand, mixOf, readBand, readDrums, swingWith, type Band, type ClickDrums } from "./band";
 import { keysParts, neckParts, noteFacts, progressionBoxes, barsToStrum, sheetStrings, tuningFacts } from "./lesson";
 import { lessonPdf, type LessonSheet, type SheetPart } from "./lessonSheet";
 import { fileNameOf } from "./library";
@@ -28,7 +28,7 @@ import type { StrumPreset } from "@gt/generators";
 import { PRESETS, barBeats, changesPiece, exerciseInput, exercisePiece, homeKey, patternOf, progressionPiece, progressionRecipe, voiceChords, type Made, type VoicedChord } from "./make";
 import { chordCount } from "../import/sheet";
 import { songChords, songState, type SheetSong } from "./song";
-import { createMetronome } from "./metronome";
+import { createMetronome, type MetronomeDrums } from "./metronome";
 import { LEAST_CHANGES, chordOfBar, counted, partsByBar, withTaps, type SongTiming } from "./timing";
 import { MAX_BARS, MAX_TOTAL, NO_PROGRESSION, circleOf, inKey, joined, moved, ownTitle, paletteOf, presetLabel, presetName, presetSteps, readOwn, scalesOf, totalBars, writeOwn, type OwnProgression, type Slot } from "./progression";
 import { FIRST_SHAPES, NECK_AREAS, isFirst, readShapes, sameStrings, shapesFor, stringSets, triadOf, type ChordShapes } from "./shapes";
@@ -301,6 +301,7 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
   let message: string | null = null;
   let messageField: string | null = null;
   let metronomeInput: MetronomeInput = { beatsPerBar: 4, subdivision: 1, swing: 50 };
+  let clickDrums: ClickDrums = NO_DRUMS;
   let taps: number[] = [];
   let exercise: ExerciseSettings = deps.exercise ?? DEFAULT_EXERCISE;
   /** Blues boxes: the drill runs through all of them, whichever is on view. */
@@ -369,6 +370,13 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
   // Metronome
 
   const config = (): MetronomeConfig => memo("config", [metronomeInput, core.tempo()], () => resolveMetronome({ ...metronomeInput, bpm: core.tempo() }));
+  const drumBeat = () => drumsFor(clickDrums, config().beatsPerBar);
+  const metronomeDrums = (): MetronomeDrums | undefined =>
+    memo("metronome drums", [drumBeat(), clickDrums.click], () => {
+      const beat = drumBeat();
+      const round = beat === undefined ? undefined : drumRound(beat);
+      return round === undefined ? undefined : { round, mix: mixOf({ ...NO_BAND, drums: { ...NO_BAND.drums, on: true } }), click: clickDrums.click };
+    });
   /** The speed trainer of the metronome, over the practice tempo, for the strumming and the exercise. */
   function paceOf(bpm: number): Pace {
     const trainer = config().trainer;
@@ -395,9 +403,15 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
     const next: Record<string, unknown> = { ...metronomeInput, ...patch };
     for (const key of Object.keys(next)) if (next[key] === undefined) delete next[key];
     metronomeInput = next as MetronomeInput;
-    metronome.update(config());
+    metronome.update(config(), metronomeDrums());
     view.refresh();
     refreshBeat();
+  }
+
+  /** The eighths of the click swing with the drums, or each would stumble over the other. */
+  function swingWithDrums(input: MetronomeInput): Pick<MetronomeInput, "swing"> {
+    const beat = drumsFor(clickDrums, input.beatsPerBar ?? config().beatsPerBar);
+    return beat === undefined || (input.subdivision ?? config().subdivision) !== 2 ? {} : { swing: Math.round(beat.swing) };
   }
 
   /** Other beats in the bar, or another division of them: the beats that stay sound as loud as they were made. */
@@ -410,7 +424,8 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
       if (sub > 0 && plain.subdivision !== was.subdivision) return level;
       return was.levels[beat * was.subdivision + sub] ?? level;
     });
-    setMetronome({ ...patch, levels });
+    const sameBeat = !("subdivision" in patch) && drumsFor(clickDrums, plain.beatsPerBar) === drumBeat();
+    setMetronome({ ...patch, levels, ...(sameBeat ? {} : swingWithDrums(patch)) });
   }
 
   // -------------------------------------------------------------------------
@@ -1484,9 +1499,11 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
         problem = made.ok ? null : made.message;
         break;
       }
-      default:
-        title = "Just a click";
+      default: {
+        const beat = drumBeat();
+        title = beat === undefined ? "Just a click" : `${beat.name} drums`;
         id = CLICK;
+      }
     }
     return memo("drill", [kind, id, title, lapBars, problem], () => ({ kind, id, title, lapBars, problem }));
   }
@@ -1520,7 +1537,7 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
         return { thing: keysChoice.thing, order: keysChoice.order, start: keysChoice.start };
       default: {
         const c = config();
-        return { beats: c.beatsPerBar, subdivision: c.subdivision, swing: c.swing, levels: c.levels, silentBars: c.silentBars ?? null, timerSeconds: c.timerSeconds ?? null };
+        return { beats: c.beatsPerBar, subdivision: c.subdivision, swing: c.swing, levels: c.levels, silentBars: c.silentBars ?? null, timerSeconds: c.timerSeconds ?? null, drums: clickDrums };
       }
     }
   }
@@ -1588,6 +1605,7 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
     const play = isObject(data.silentBars) ? number(data.silentBars.play, 1, 16) : undefined;
     const mute = isObject(data.silentBars) ? number(data.silentBars.mute, 1, 16) : undefined;
     const timer = typeof data.timerSeconds === "number" && data.timerSeconds > 0 && data.timerSeconds <= 4 * 3600 ? data.timerSeconds : undefined;
+    clickDrums = readDrums(data.drums);
     metronomeInput = {
       beatsPerBar: beats,
       subdivision: sub,
@@ -1669,7 +1687,7 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
   function pace(tempo: number, trainer: SpeedTrainer | null): void {
     metronomeInput = { ...metronomeInput, ...(trainer === null ? {} : { trainer }) };
     if (trainer === null) delete metronomeInput.trainer;
-    metronome.update(config());
+    metronome.update(config(), metronomeDrums());
     core.setTempo(tempo);
   }
 
@@ -1883,7 +1901,7 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
       countIn: core.settings().countIn > 0,
       countInBars: core.settings().countIn,
       click: clickNow(),
-      metronome: memo("metronome state", [cfg, metronomeInput, clicking], () => ({
+      metronome: memo("metronome state", [cfg, metronomeInput, clicking, clickDrums], () => ({
         running: clicking,
         beatsPerBar: cfg.beatsPerBar,
         subdivision: cfg.subdivision,
@@ -1891,6 +1909,7 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
         levels: cfg.levels,
         trainer: cfg.trainer ?? null,
         silentBars: cfg.silentBars ?? null,
+        drums: { beat: drumBeat()?.id ?? null, beats: drumBeats(cfg.beatsPerBar).map((g) => ({ value: g.id, label: g.name })), click: clickDrums.click },
         timerSeconds: cfg.timerSeconds ?? null,
       })),
       exercise: currentExercise().state,
@@ -2293,6 +2312,15 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
         { metronome: true },
       );
     },
+    setDrumBeat(beat) {
+      if (beat !== null && !drumBeats(config().beatsPerBar).some((g) => g.id === beat)) return;
+      clickDrums = { ...clickDrums, beat };
+      setMetronome(swingWithDrums({}));
+    },
+    setDrumClick(click) {
+      clickDrums = { ...clickDrums, click };
+      setMetronome({});
+    },
     setSubdivision: (subdivision: Subdivision) => setClicks({ subdivision }),
     setSwing: (swing) => setMetronome({ swing }),
     cycleAccent(index) {
@@ -2349,7 +2377,7 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
         refreshBeat();
         return OK;
       }
-      enter({ at: "click", run: newRun() }, () => metronome.start(config()));
+      enter({ at: "click", run: newRun() }, () => metronome.start(config(), metronomeDrums()));
       view.refresh();
       refreshBeat();
       return OK;
@@ -2791,7 +2819,7 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
       const instrumentMoved = now.instrument !== last.instrument;
       // It holds from the next pass on; a count-in that is running goes on to its end.
       if (now.countIn !== last.countIn) deckNow()?.runtime.setCountIn(now.countIn);
-      if (tempoMoved) metronome.update(config());
+      if (tempoMoved) metronome.update(config(), metronomeDrums());
       last = now;
       if (tempoMoved || instrumentMoved) restrum("now");
       // The exercise is made again for another instrument; for another tempo only its speed moves.

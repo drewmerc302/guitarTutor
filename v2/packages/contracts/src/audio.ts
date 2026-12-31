@@ -195,6 +195,13 @@ export interface AudioSources {
    * metronome's own tempo and meter drive the click.
    */
   metronome?: MetronomeConfig;
+  /**
+   * Drums that play the metronome's own bars: the `drums` of a round of whole
+   * bars, which the metronome goes through again and again from its bar 1.
+   * They follow its tempo, speed trainer, silent bars and timer, and are not
+   * in its count-in. Only without a `timeline`.
+   */
+  metronomeDrums?: BackingPlan;
   backing?: BackingPlan;
   /** The other tracks of the song; they are timed by `timeline` and need one. */
   band?: SongBand;

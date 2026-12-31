@@ -133,6 +133,7 @@ export interface AudioSources {
     band?: SongBand;
     loop?: LoopRange;
     metronome?: MetronomeConfig;
+    metronomeDrums?: BackingPlan;
     speed: number;
     tempo?: TempoMap;
     timeline?: Timeline;

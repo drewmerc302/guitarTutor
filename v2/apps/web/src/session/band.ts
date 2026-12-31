@@ -76,6 +76,38 @@ export function bandPlan(band: Band, preset: StrumPreset, chords: readonly { cho
   return r.ok ? { ...r.value, comping: [] } : undefined;
 }
 
+/** The drums of the metronome: a beat by its id, or none, and whether the click sounds along with it. */
+export interface ClickDrums {
+  readonly beat: string | null;
+  readonly click: boolean;
+}
+
+export const NO_DRUMS: ClickDrums = { beat: null, click: true };
+
+/** The beats for so many clicks in a bar. An eighth of 6/8 is a click. */
+export const drumBeats = (beatsPerBar: number): readonly Groove[] => GROOVES.filter((g) => g.meter[0] === beatsPerBar);
+
+/** The beat the metronome plays: the chosen one, the first that fits where that does not, and none where none does. */
+export function drumsFor({ beat }: ClickDrums, beatsPerBar: number): Groove | undefined {
+  const all = drumBeats(beatsPerBar);
+  return beat === null ? undefined : (all.find((g) => g.id === beat) ?? all[0]);
+}
+
+/** Two bars of a beat for the metronome to go round: too few for a fill, so that the time stays plain to hear. */
+export function drumRound(beat: Groove): BackingPlan | undefined {
+  const beats = compound(beat.meter) ? beat.meter[0] / 3 : beat.meter[0];
+  const strum: StrumPattern = { meter: beat.meter, slotsPerBeat: 2, swing: 50, bars: [".".repeat(beats * 2)], tripletHand: "alternate" };
+  const silent = { frets: [], fingers: [], barres: [], baseFret: 1, toneRoles: [], omitted: [], source: "generated" as const, difficulty: 0 };
+  const r = backing({ meter: beat.meter, chords: [{ chord: { root: { letter: "C", accidental: 0 }, quality: "maj" }, beats: beats * 2 }] }, beat, { strum, voicings: [silent], instrument: { tuning: [], capo: 0, frets: 0 }, seed: 0, played: { firstBar: 0 } });
+  return r.ok ? { ...r.value, bass: [] } : undefined;
+}
+
+/** Kept drums of the metronome; what makes no sense, or was kept before there were any, gives none. */
+export function readDrums(v: unknown): ClickDrums {
+  if (!isObject(v) || !GROOVES.some((g) => g.id === v.beat)) return NO_DRUMS;
+  return { beat: String(v.beat), click: v.click !== false };
+}
+
 const gain = ({ on, level }: PartLevel): number => (on ? volumeGain(level) : 0);
 export const mixOf = (band: Band): Mix => ({ drums: gain(band.drums), bass: gain(band.bass), guitar: gain(band.guitar) });
 

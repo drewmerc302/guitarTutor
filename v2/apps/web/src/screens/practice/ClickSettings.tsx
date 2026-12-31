@@ -25,12 +25,12 @@ function Card({ name, children }: { readonly name: string; readonly children: Re
 
 /**
  * What a click is made of (UX-04a rule 3), a card for each, all in sight under the click itself: beats in a bar and how
- * each is divided, speeding up, silent bars, and when it stops by itself.
+ * each is divided, a drum beat with it or in its place, speeding up, silent bars, and when it stops by itself.
  */
 export function ClickSettings(): ReactNode {
   const metronome = usePractice((s) => s.metronome);
   const { practice } = useCommands();
-  const { silentBars, timerSeconds } = metronome;
+  const { drums, silentBars, timerSeconds } = metronome;
   const lengths = timerSeconds === null || (TIMERS as readonly number[]).includes(timerSeconds) ? TIMERS : [...TIMERS, timerSeconds].sort((a, b) => a - b);
   return (
     <div className="practice-settings" data-part="click-settings">
@@ -40,13 +40,21 @@ export function ClickSettings(): ReactNode {
         {metronome.subdivision === 2 ? <Range label="Swing" unit="%" min={50} max={75} value={metronome.swing} onChange={practice.setSwing} /> : null}
         <Choice legend="Sound" chips all options={CLICK_SOUNDS} value={useClickSound()} onChange={practice.setClickSound} />
       </Card>
+      <Card name="Drums">
+        {drums.beats.length === 0 ? (
+          <p className="practice-hint">Drums play with 3, 4 or 6 beats in a bar.</p>
+        ) : (
+          <Choice legend="Beat" chips all options={[{ value: "", label: "No drums" }, ...drums.beats]} value={drums.beat ?? ""} onChange={(beat) => practice.setDrumBeat(beat === "" ? null : beat)} />
+        )}
+        {drums.beat === null ? null : <Toggle label="Click along" checked={drums.click} onChange={practice.setDrumClick} />}
+      </Card>
       <Card name="Get faster">
         <SpeedSettings />
       </Card>
       <Card name="Silent bars">
         <Toggle label="Go silent for some bars" checked={silentBars !== null} onChange={(on) => practice.setSilentBars(on ? { play: 3, mute: 1 } : null)} />
         {silentBars === null ? (
-          <p className="practice-hint">The click drops out and comes back, to test your own time.</p>
+          <p className="practice-hint">The metronome drops out and comes back, to test your own time.</p>
         ) : (
           <>
             <Stepper label="Play" value={silentBars.play} min={1} max={16} format={bars} onChange={(play) => practice.setSilentBars({ ...silentBars, play })} />

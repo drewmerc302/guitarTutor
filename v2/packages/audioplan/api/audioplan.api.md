@@ -49,6 +49,9 @@ export function drumEvents(sources: AudioSources, range: TimeRange): DrumAudioEv
 export function guitarEvents(timeline: Timeline, range: TimeRange, opts?: PlanOptions): GuitarAudioEvent[];
 
 // @public
+export function metronomeDrumEvents(sources: AudioSources, range: TimeRange): DrumAudioEvent[];
+
+// @public
 export interface PlanOptions {
     // Warning: (ae-forgotten-export) The symbol "LoopRange" needs to be exported by the entry point index.d.ts
     loop?: LoopRange;
