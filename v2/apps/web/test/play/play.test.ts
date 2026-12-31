@@ -386,13 +386,13 @@ describe("Play: Time and Step", () => {
     expect(buttons(stepping)).not.toContain("Increase speed");
   });
 
-  it("offers only Step, with a short reason, when the timing cannot be trusted", async () => {
+  it("plays a file without a timing like any other, and says under its title why it is not heard", async () => {
     const r = await playing();
-    const t = r.session.play.getState().transport;
-    if (t === null) throw new Error("no transport");
-    const out = await shown(r, { transport: { ...t, clockMode: "step", enabled: { ...t.enabled, speed: false, "count-in": false, "clock-metric": false } } });
-    expect(buttons(out)).toContain("Next note");
-    expect(buttons(out)).not.toContain("Play");
+    const out = await shown(r, { silent: true });
+    expect(buttons(out)).toContain("Play");
+    expect(buttons(out)).not.toContain("Next note");
+    expect(words(out)).toContain("This file does not support sound");
+    expect(words(await shown(r, { silent: false }))).not.toContain("support sound");
   });
 });
 
@@ -478,11 +478,11 @@ describe("Play: announcements", () => {
 
   it("puts what was refused into the status region, not into a second region", async () => {
     const r = await playing();
-    const out = await shown(r, { message: "The timing in this file cannot be trusted, so it plays step by step only." });
+    const out = await shown(r, { message: "There is no shape on the neck to stay on." });
     // The fields and toggles each keep an empty live region for an error of their own; none of them says anything here.
     const found = regions(out).filter((t) => words(t).trim() !== "" || t.attrs.role !== undefined);
     expect(found.map((t) => t.attrs.role)).toEqual(["status"]);
-    expect(words(found[0] as Tag)).toContain("cannot be trusted");
+    expect(words(found[0] as Tag)).toContain("no shape on the neck");
   });
 });
 

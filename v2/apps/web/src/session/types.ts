@@ -208,6 +208,8 @@ export interface PlayState {
   tracks: readonly TrackRow[];
   /** Other tracks of the song play along: there is a balance to set (balance.ts). */
   band: boolean;
+  /** The file has no timing: the piece goes by at a steady pace and its notes are not heard, but for a step. */
+  silent: boolean;
   /** The import report of a song, `null` for generated pieces. */
   report: ImportVM | null;
   /** Issues worth the player's attention in the report (warnings and errors); 0 hides the badge. */

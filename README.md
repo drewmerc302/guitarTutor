@@ -158,6 +158,7 @@ The tuner is on each of these pages and on the metronome. It plays the tone of a
 - Shows the notes on a neck that moves with the music, under a scrolling tab. Bends move the string, and the gauge shows how far.
 - Marks what you are playing inside the scale or chord shape it belongs to, labeled by degree, note name or finger, with a color for each finger.
 - Lets you set the speed (25 to 100%), add a count-in from any bar, or step one note at a time.
+- Scrolls a tab that has no timing in its file (most typed tabs) at a steady pace, without sound: at the tempo the file says, or at 80 bpm.
 - Goes to any bar by its number or on the song map, and loops any run of bars.
 - Shows the chords of a short song (12 to 32 bars) over the controls, when the file names them.
 - Opens a file with many tracks on a guitar whenever it has one, starts at its first note, and lets you switch tracks, even while the piece plays.

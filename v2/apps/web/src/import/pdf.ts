@@ -71,9 +71,9 @@ export function pdfIssues(read: PdfReadOk): ImportIssue[] {
   const { report } = read;
   const issues: ImportIssue[] = [];
   if (report.reader === "text") {
-    issues.push(note("warn", "This is a typed tab, which has no rhythm. The notes are spaced as they sit on the page, so you will step through them one at a time."));
+    issues.push(note("warn", "This is a typed tab, which has no rhythm. The notes are spaced as they sit on the page, so the tab scrolls at a steady pace, without sound."));
   } else if (report.rhythmGuessed) {
-    issues.push(note("warn", "The rhythm of this PDF could not be read. The notes are spaced as they sit on the page, so you will step through them one at a time."));
+    issues.push(note("warn", "The rhythm of this PDF could not be read. The notes are spaced as they sit on the page, so the tab scrolls at a steady pace, without sound."));
   } else {
     for (const bar of report.guessedBars.slice(0, MAX_BAR_ISSUES)) {
       issues.push(note("warn", "The rhythm of this bar did not add up, so its notes are spaced by where they sit on the page.", bar - 1));
@@ -91,7 +91,7 @@ export function pdfReport(report: ImportReport, read: PdfReadOk): ImportReport {
   const guessed = bars === 0 ? 0 : guessedBars.length / bars;
   const mine = {
     sequence: reader === "vector" ? 0.85 : 0.7,
-    // Below the clock's floor, the player steps through the notes instead of running a clock.
+    // Below the clock's floor, the player lets the notes go by without sounding them.
     timing: rhythmGuessed ? 0.3 : 0.85 - 0.3 * guessed,
     articulation: reader === "vector" ? 0.7 : 0.4,
   };

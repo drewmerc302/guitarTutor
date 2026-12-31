@@ -6,7 +6,7 @@ import { positions } from "@gt/fretboard";
 import { PROFILE_LIMITS } from "@gt/persistence";
 import { localDay } from "@gt/practice";
 import type { ChordSheet } from "@gt/pdftab";
-import { importVM } from "@gt/viewmodels";
+import { METRIC_CLOCK_MIN_CONFIDENCE, importVM } from "@gt/viewmodels";
 import type { CopiedItem } from "./copy";
 import { OK, instrumentOf, refuse, type Core } from "./core";
 import type { Explorer } from "./explore";
@@ -433,7 +433,7 @@ export function createLibrary(core: Core, deps: LibraryDeps): Library {
       ok: true,
       loaded: { itemId: entry.id, kind: "song", title: entry.title, artist: entry.artist ?? null, piece, song: { report, trackId }, ...(asks ? { askTrack: true } : {}) },
     });
-    const saved = trackId === entry.trackId ? storedPieceOf(await storage.loadPiece(entry.id), trackId, report.tracks.length === 1) : undefined;
+    const saved = trackId === entry.trackId ? storedPieceOf(await storage.loadPiece(entry.id), trackId, report.tracks.length === 1, track.confidence.timing >= METRIC_CLOCK_MIN_CONFIDENCE) : undefined;
     if (saved !== undefined) {
       if (item.trackPending === true) await settleTrack(item.entry.id);
       keepSections(entry.id, saved);

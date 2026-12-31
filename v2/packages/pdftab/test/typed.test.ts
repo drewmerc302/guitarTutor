@@ -2,6 +2,7 @@
 
 import { describe, expect, it } from "vitest";
 import { readText } from "../src/ascii";
+import { convertPages } from "../src/convert";
 import { namesIn } from "../src/names";
 import { makeGlyph, type Glyph, type PageData } from "../src/page";
 
@@ -28,6 +29,24 @@ const ONE = ["e|--------0---|", "B|------1-----|", "G|----0-------|", "D|--2----
 const TWO = ["e|--------3---|", "B|------3-----|", "G|----0-------|", "D|--0---------|", "A|2-----------|", "E|3-----------|"];
 const ONE_PLAYED = ["5/3", "4/2", "3/0", "2/1", "1/0"];
 const TWO_PLAYED = ["5/2 6/3", "4/0", "3/0", "2/3", "1/3"];
+
+describe("the pace of a typed tab", () => {
+  const paced = (text: string): string | undefined => {
+    const read = convertPages([{ ...page([...ONE, ...TWO]), text }]);
+    return read.ok ? /\\tempo (\d+)/.exec(read.alphaTex)?.[1] : undefined;
+  };
+
+  it("is the tempo the file says in words, and 80 where it says none", () => {
+    expect(paced("Row Them Home")).toBe("80");
+    expect(paced("Row Them Home  Tempo: 96")).toBe("96");
+    expect(paced("played at about 132 bpm")).toBe("132");
+    expect(paced("BPM = 104")).toBe("104");
+    // Not a tempo: the year, a speed in percent, a number nobody plays at.
+    expect(paced("tempo 2004")).toBe("80");
+    expect(paced("tempo 75%")).toBe("80");
+    expect(paced("999 bpm")).toBe("80");
+  });
+});
 
 describe("a typed tab", () => {
   it("is read whole when its systems stand right under one another", () => {

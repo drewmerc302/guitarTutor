@@ -22,6 +22,11 @@ const CLOCK: readonly { value: ClockMode; label: string }[] = [
   { value: "metric", label: "Time" },
   { value: "step", label: "Step" },
 ];
+/** For a file without a timing, whose notes go by without a sound. */
+const SILENT_CLOCK: readonly { value: ClockMode; label: string }[] = [
+  { value: "metric", label: "Scroll" },
+  { value: "step", label: "Step" },
+];
 /** What a control that waits for the pause says. */
 const PAUSE_FIRST = "Pause to change this";
 /** The words of the count-in on More's second line. */
@@ -78,6 +83,7 @@ function MoreSheet({
   sectionList: boolean;
 }): ReactNode {
   const t = usePlay((s) => s.transport);
+  const silent = usePlay((s) => s.silent);
   const { play } = useCommands();
   const tell = useTell();
   const at = usePlayBar();
@@ -88,23 +94,20 @@ function MoreSheet({
       <div className="play-more">
         {details}
         {stepping ? null : <Choice<CountInBars> legend="Count-in" options={COUNT_IN} value={t.countIn} onChange={play.setCountIn} />}
-        {t.enabled["clock-metric"] ? (
-          <div className="play-more-clock">
-            {/* While it plays it stays here, disabled in place, and says why. */}
-            <Select<ClockMode>
-              label="Play by"
-              options={CLOCK}
-              value={t.clockMode}
-              disabled={t.playing}
-              hint={t.playing ? PAUSE_FIRST : undefined}
-              onChange={(mode) => {
-                if (!play.setClockMode(mode).ok) tell();
-              }}
-            />
-          </div>
-        ) : (
-          <p className="play-reason">The timing in this file is unclear, so it plays one note at a time.</p>
-        )}
+        <div className="play-more-clock">
+          {/* While it plays it stays here, disabled in place, and says why. */}
+          <Select<ClockMode>
+            label="Play by"
+            options={silent ? SILENT_CLOCK : CLOCK}
+            value={t.clockMode}
+            disabled={t.playing}
+            hint={t.playing ? PAUSE_FIRST : undefined}
+            onChange={(mode) => {
+              if (!play.setClockMode(mode).ok) tell();
+            }}
+          />
+        </div>
+        {silent ? <p className="play-reason">This file does not support sound, so the tab scrolls at a steady pace. Step plays one note at a time, with sound.</p> : null}
         {/* Where the row has no loop panel (a phone): the same boxes and lengths here. */}
         {loopBoxes ? <LoopForm onDone={onClose} /> : null}
         {goToBar ? <BarForm {...at} onGone={onClose} /> : null}

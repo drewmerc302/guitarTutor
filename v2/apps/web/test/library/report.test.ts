@@ -40,7 +40,7 @@ describe("trustLines", () => {
 
 describe("timingNote", () => {
   it("says so when the timing is too loose to play along at tempo", () => {
-    expect(timingNote({ sequence: 1, timing: 0.4, articulation: 1 })).toMatch(/step/i);
+    expect(timingNote({ sequence: 1, timing: 0.4, articulation: 1 })).toMatch(/without sound/i);
     expect(timingNote({ sequence: 1, timing: 0.5, articulation: 1 })).toBeNull();
     expect(timingNote({ sequence: 1, timing: 1, articulation: 1 })).toBeNull();
   });

@@ -330,6 +330,7 @@ export function createPlayer(core: Core, { open, silenceOthers, logSong, showWor
         nowNext: null,
         tracks: memo("no tracks", [], () => []),
         band: false,
+        silent: false,
         report: null,
         warningCount: 0,
         fingering: "none",
@@ -359,11 +360,13 @@ export function createPlayer(core: Core, { open, silenceOthers, logSong, showWor
       keyLabel: memo("key", [d.key, timeline], () => contextVM(d.key, timeline.instrument, "track").keyLabel),
       lens: memo("lens", [title, pinned], () => ({ title, pinned })),
       transport: memo("transport", [timeline, signature], () =>
-        transportVM(s.transport, s.position, { confidence: { ...timeline.confidence, timing: d.timed ? 1 : 0 } }),
+        // One without a timing goes by at a steady pace too: `silent` says that it is not heard.
+        transportVM(s.transport, s.position, { confidence: { ...timeline.confidence, timing: 1 } }),
       ),
       nowNext,
       tracks: memo("tracks", [d.song], () => (d.song === null ? [] : trackRows(d.song.report, d.song.trackId))),
-      // Without a timing it is only stepped through, which sounds the chosen track alone.
+      silent: !d.timed,
+      // Without a timing nothing is heard but a step, which sounds the chosen track alone.
       band: d.timed && d.piece.others !== undefined,
       report,
       warningCount: d.song?.report.issues.filter((i) => i.severity !== "info").length ?? 0,
@@ -414,7 +417,8 @@ export function createPlayer(core: Core, { open, silenceOthers, logSong, showWor
     // At its end too, where the bar is the one before.
     if (position.bar !== notedBar || (!transport.playing && transport.tick >= d.piece.timeline.endTick)) remember(d);
     if (d.run !== null && !transport.playing) {
-      if (transport.tick >= d.piece.timeline.endTick && d.itemId !== null) record(d, d.itemId, d.run.speed);
+      // The tempo of one without a timing is only the pace it went by at: not one to keep as the best.
+      if (transport.tick >= d.piece.timeline.endTick && d.itemId !== null && d.timed) record(d, d.itemId, d.run.speed);
       d.run = null;
     }
     const next = signatureOf(d);
@@ -459,10 +463,10 @@ export function createPlayer(core: Core, { open, silenceOthers, logSong, showWor
     const settings = core.settings();
     const report = song?.report.tracks.find((t) => t.id === song.trackId);
     const timed = (report?.confidence.timing ?? 1) >= METRIC_CLOCK_MIN_CONFIDENCE;
-    const mode = timed ? "metric" : "step";
     const start = startOf(piece.timeline);
     const runtime = createRuntime(deps.audio().runtime, piece, {
-      mode: start > 0 || loaded.at !== undefined ? "metric" : mode,
+      mode: "metric",
+      silent: !timed,
       countIn: settings.countIn,
       lookahead: settings.lookahead,
       camera: settings.camera,
@@ -470,11 +474,8 @@ export function createPlayer(core: Core, { open, silenceOthers, logSong, showWor
       ...(loaded.at === undefined ? {} : { speed: loaded.at.speed }),
     });
     const first = loaded.at === undefined ? start : (piece.timeline.bars[loaded.at.bar - 1]?.startTick ?? start);
-    // Before anything is shown. A seek in step mode sounds what it lands on, so the mode is set after it.
-    if (first > 0) {
-      runtime.seek({ kind: "tick", tick: first });
-      runtime.setMode(mode);
-    }
+    // Before anything is shown.
+    if (first > 0) runtime.seek({ kind: "tick", tick: first });
     applied = settings;
     const lenses: Lenses = { track: piece.track, resolved: piece.resolved };
     const d: Deck = { ...loaded, runtime, unsubscribe: () => undefined, key: piece.key, following: lenses, lenses, timed, start, map: songBarsOf(piece.timeline, start, loaded.kind === "song", loaded.sheet), run: null, ...fingersOf(piece) };
@@ -749,7 +750,7 @@ export function createPlayer(core: Core, { open, silenceOthers, logSong, showWor
       const next = deckNow();
       if (next === undefined) return OK;
       const { timeline } = next.piece;
-      if (transport.mode === "step" || next.timed) next.runtime.setMode(transport.mode);
+      next.runtime.setMode(transport.mode);
       if (transport.speed !== next.runtime.getSnapshot().transport.speed) next.runtime.setSpeed(transport.speed);
       if (transport.loop !== undefined) next.runtime.setLoop({ a: transport.loop.a, b: transport.loop.b });
       // A loop keeps the place as it is, even before the new track's first note.
@@ -851,9 +852,6 @@ export function createPlayer(core: Core, { open, silenceOthers, logSong, showWor
     setCountIn: (countIn) => core.updateSettings({ countIn }),
     setClockMode: (mode) =>
       withPiece<Outcome>(NOTHING, ({ deck }) => {
-        if (mode === "metric" && !deck.timed) {
-          return refused(refuse("timing-unknown", "The timing in this file cannot be trusted, so it plays step by step only."));
-        }
         clearMessage();
         deck.runtime.setMode(mode);
         return OK;

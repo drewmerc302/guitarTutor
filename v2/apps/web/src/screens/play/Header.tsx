@@ -2,6 +2,7 @@ import { useId, useLayoutEffect, useRef, useState, type ReactNode } from "react"
 import { Button, FieldButton } from "../../design";
 import { useCommands, usePlay, useShell } from "../../session";
 import { BookmarksButton } from "./BookmarkField";
+import { NO_SOUND } from "./NoSound";
 import { WordsOrTab } from "./WordsOrTab";
 
 /** A title longer than this is set smaller, so that more of it shows. */
@@ -148,6 +149,7 @@ export function Header({ onReport, short = false, marks = false }: { onReport: (
   const key = usePlay((s) => s.keyLabel);
   const instrument = useShell((s) => s.instrument);
   const sheet = usePlay((s) => s.sheet !== null);
+  const silent = usePlay((s) => s.silent);
   const { play } = useCommands();
   // A piece that names chords keeps the place of the chord through a bar that names none.
   const seen = useRef({ title: "", chord: false });
@@ -164,6 +166,7 @@ export function Header({ onReport, short = false, marks = false }: { onReport: (
       <div className="play-head-title">
         <Title text={playing.title} />
         <p data-part={differs ? "tuning-differs" : undefined} title={differs ? line : undefined}>
+          {silent ? <strong data-part="no-sound">{line === "" ? NO_SOUND : `${NO_SOUND}. `}</strong> : null}
           {line}
         </p>
       </div>

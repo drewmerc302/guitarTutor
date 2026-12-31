@@ -573,7 +573,7 @@ test.describe("adding a file", () => {
     const groups = await panel(page).locator("[data-issue]").count();
     expect(groups).toBeGreaterThanOrEqual(3);
     expect(groups).toBeLessThanOrEqual(12);
-    await expect(panel(page).getByText(/step through/i)).toBeVisible();
+    await expect(panel(page).getByText(/without sound/i)).toBeVisible();
     await expect(panel(page).getByText(/\d+ places/).first()).toBeVisible();
     await expect(lib(page)).toHaveScreenshot("import-report.png", SNAPSHOT);
   });

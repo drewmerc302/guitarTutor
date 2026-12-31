@@ -8,7 +8,7 @@ import { sizeWords } from "./text";
 
 /** What a rough timing means for playing it, `null` when the timing can be followed at tempo. */
 export function timingNote(confidence: Confidence): string | null {
-  return confidence.timing < METRIC_CLOCK_MIN_CONFIDENCE ? "The timing is too loose to play along at tempo. You will step through it one note at a time." : null;
+  return confidence.timing < METRIC_CLOCK_MIN_CONFIDENCE ? "The timing is not clear from the file, so it scrolls at a steady pace, without sound." : null;
 }
 
 const NOTE_NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"] as const;

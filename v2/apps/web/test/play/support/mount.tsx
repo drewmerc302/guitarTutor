@@ -28,7 +28,7 @@ export interface MountOptions {
   names?: { title: string; artist: string | null };
   /** Puts the screen in the real shell, with this much of the shell's state set by hand (a notice, sound held back). */
   shell?: Partial<ShellState>;
-  /** `unclear`: a file whose timing cannot be trusted, so that Step is the only way to play it. */
+  /** `unclear`: a file without a timing, which goes by without a sound. */
   timing?: "unclear";
   /** The Library as the screen with nothing open lists it, by hand. */
   library?: Partial<LibraryState>;
@@ -38,9 +38,7 @@ export interface MountOptions {
 export async function mountPlay({ play = {}, refusePin, timing, shell, names, library }: MountOptions = {}): Promise<void> {
   takeOver();
   const app = appSession();
-  const now = app.play.getState().transport;
-  const unclear: Partial<PlayState> =
-    timing === "unclear" && now !== null ? { transport: { ...now, clockMode: "step", enabled: { ...now.enabled, speed: false, "count-in": false, "clock-metric": false } } } : {};
+  const unclear: Partial<PlayState> = timing === "unclear" ? { silent: true } : {};
   const was = app.play.getState().nowPlaying;
   const named: Partial<PlayState> = names === undefined || was === null ? {} : { nowPlaying: { ...was, ...names } };
   const results = refusePin === undefined ? {} : { play: { pinLens: () => refuse("no-lens", refusePin) } };

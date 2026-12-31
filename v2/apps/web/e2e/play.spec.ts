@@ -857,18 +857,20 @@ test.describe("states that go through the fake session", () => {
     expect(await page.locator(".play-status, [role=alert]").count()).toBe(1);
   });
 
-  test("when the timing is unclear only Step is offered, with its reason, and Next note is a control of the transport", async ({ page }) => {
+  test("a file without a timing says that it has no sound, and then has every control", async ({ page }) => {
     await mount(page, { timing: "unclear" });
-    const next = (await page.getByRole("button", { name: "Next note" }).boundingBox()) ?? { width: 0, height: 0 };
-    // The density's control, as every control in the transport (DX-02, DX-09), no longer 56 px; as wide as its words and padding, and at least as wide as it is tall.
-    const least = await leastTarget(page);
-    expect(next.height).toBeGreaterThanOrEqual(least.down);
-    expect(next.width).toBeGreaterThanOrEqual(next.height);
-    await expect(play(page)).toHaveScreenshot("step.png", SNAPSHOT);
-    // The reason is in More, where Play by would be.
+    const message = page.getByRole("dialog", { name: "This file does not support sound" });
+    await expect(message.getByRole("button", { name: "OK" })).toBeFocused();
+    await expect(page).toHaveScreenshot("no-sound.png", SNAPSHOT);
+    await page.keyboard.press("Enter");
+    await expect(message).toHaveCount(0);
+    await expect(page.locator('[data-part="no-sound"]')).toHaveText("This file does not support sound");
+    await expect(page.getByRole("button", { name: "Play", exact: true })).toBeVisible();
+    await expect(play(page)).toHaveScreenshot("silent.png", SNAPSHOT);
     const sheet = await openMore(page);
-    await expect(sheet.getByText(/timing in this file is unclear/i)).toBeVisible();
-    await expect(sheet.getByRole("radio", { name: "Time" })).toHaveCount(0);
+    await expect(sheet.getByText(/scrolls at a steady pace/)).toBeVisible();
+    await expect(sheet.getByRole("radio", { name: "Scroll" })).toBeChecked();
+    await expect(sheet.getByRole("radio", { name: "Step" })).toBeVisible();
   });
 
   test("a file with warnings has its import notes one tap away", async ({ page }) => {

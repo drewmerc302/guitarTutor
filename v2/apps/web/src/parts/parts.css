@@ -463,6 +463,18 @@
   border-top-width: var(--op-rule-block);
 }
 
+/* A short message: no edge to come from, so it is there at once. */
+.op .op-sheet-middle {
+  inset: 0;
+  width: min(34rem, calc(100vw - 8 * var(--op-space)));
+  height: fit-content;
+  max-height: 85dvh;
+  margin: auto;
+  border-width: var(--op-rule-plain);
+  border-radius: var(--op-corner);
+  --op-sheet-from: 0 0;
+}
+
 /* A sheet comes in from its own edge (04 section 7). Nothing on the way out: its content goes the moment it closes. */
 @media (prefers-reduced-motion: no-preference) {
   .op .op-sheet[open] {

@@ -164,6 +164,8 @@ export interface RuntimeSettings {
 export interface RuntimeOptions extends RuntimeSettings {
   /** A loop over the whole piece counts in before every pass, not only the first, while a count-in is set. */
   countInEachPass: boolean;
+  /** The clock runs and the picture goes by, but none of the notes sounds: for a piece whose timing is a guess. The count-in clicks, and a step in step mode sounds. */
+  silent: boolean;
 }
 
 /**
@@ -368,6 +370,7 @@ export function createRuntime(deps: RuntimeDeps, piece?: RuntimePiece, init: Par
   let latencyOffsetMs = clampLatencyOffsetMs(init.latencyOffsetMs ?? 0);
   let clicks = init.clicks ?? false;
   const countInEachPass = init.countInEachPass ?? false;
+  const silent = init.silent ?? false;
 
   let disposed = false;
   let dirty = true;
@@ -436,7 +439,11 @@ export function createRuntime(deps: RuntimeDeps, piece?: RuntimePiece, init: Par
     if (loop !== undefined) sources.loop = loop;
     if (clicks || bars > 0) sources.metronome = metronome(120, bars);
     // With the click setting off only the count-in (negative playback time) clicks.
-    const filter = clicks ? undefined : (e: AudioEvent): boolean => e.voice !== "click" || e.time < 0;
+    const filter = silent
+      ? (e: AudioEvent): boolean => e.voice === "click" && e.time < 0
+      : clicks
+        ? undefined
+        : (e: AudioEvent): boolean => e.voice !== "click" || e.time < 0;
     return {
       sources,
       origin,

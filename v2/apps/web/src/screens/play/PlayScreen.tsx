@@ -11,6 +11,7 @@ import { LensRow } from "./LensRow";
 import { playBudget } from "./budget";
 import { useHeightOf, useMeasure, useRestOfWindow } from "./measure";
 import { NeckRegion } from "./NeckRegion";
+import { NoSound } from "./NoSound";
 import { Pick } from "./Pick";
 import { RibbonRegion } from "./RibbonRegion";
 import { flagRoom, mapHeight, mapRoom, namesRoom, SongMap } from "./SongMap";
@@ -514,5 +515,5 @@ function FromTheTop(): null {
 export function PlayScreen(): ReactNode {
   const status = usePlay((s) => s.status);
   const stage = usePlay((s) => s.stage);
-  return <Announcer><FromTheTop />{status === "ready" ? <Player stage={stage} /> : <Idle status={status} />}{status === "ready" && !stage ? <Tour /> : null}</Announcer>;
+  return <Announcer><FromTheTop />{status === "ready" ? <Player stage={stage} /> : <Idle status={status} />}{status === "ready" && !stage ? <Tour /> : null}{status === "ready" ? <NoSound /> : null}</Announcer>;
 }

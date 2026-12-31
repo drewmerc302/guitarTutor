@@ -92,6 +92,23 @@ function readHeader(first: PageData | undefined): Header {
   return { tuning, ...namesIn(text) };
 }
 
+/** The tempo of a tab whose file says none and whose rhythm is not known either: it is only the pace it goes by at. */
+const UNKNOWN_TEMPO = 80;
+/** The tempo of one that has its rhythm, and only says no tempo. */
+const PLAIN_TEMPO = 120;
+const TEMPO_WORDS = [/\b(?:tempo|bpm)\b\s*[:=(-]*\s*(?:[♩♪]\s*=\s*)?(\d{2,3})\b(?!\s*%)/i, /\b(\d{2,3})\s*bpm\b/i, /[♩♪]\s*=\s*(\d{2,3})\b/];
+
+/** A tempo said in words anywhere on the pages: "Tempo: 96", "96 bpm". */
+function tempoIn(pages: readonly PageData[]): number | null {
+  for (const { text } of pages) {
+    for (const said of TEMPO_WORDS) {
+      const bpm = Number(said.exec(text)?.[1]);
+      if (bpm >= 30 && bpm <= 300) return bpm;
+    }
+  }
+  return null;
+}
+
 const SKIP_REPEATS = "The tab has repeat marks (D.S., D.C. or a coda). The bars are played once, as written out.";
 
 const noteCount = (bars: readonly Bar[]): number => bars.reduce((n, b) => n + b.beats.reduce((m, t) => m + t.notes.length + t.grace.length, 0), 0);
@@ -136,14 +153,16 @@ export function convertPages(pages: readonly PageData[], options: ConvertOptions
     return failure(letters === 0 ? "scan" : "no-tab");
   }
   if (bars.length > MAX_BARS) return failure("too-big");
+  tempo ??= tempoIn(pages);
 
   const own = reader === "vector" ? header.title : "";
   const title = own !== "" ? own : (options.title?.trim() ?? "") !== "" ? (options.title ?? "").trim() : "Untitled";
-  const song: Song = { title, artist: reader === "vector" ? header.artist : "", tuning: tuning ?? [...STANDARD_TUNING], tempo: tempo ?? 120, bars };
+  const song: Song = { title, artist: reader === "vector" ? header.artist : "", tuning: tuning ?? [...STANDARD_TUNING], tempo: tempo ?? PLAIN_TEMPO, bars };
   fitBars(song);
   const guessed = song.bars.flatMap((b, i) => (reader === "text" || !b.rhythmOk ? [i + 1] : []));
   // Most bars guessed: the PDF's rhythm is not in a form this reader knows (another engraver's music font, say).
   const rhythmGuessed = reader === "text" || guessed.length > song.bars.length / 2;
+  if (rhythmGuessed && tempo === null) song.tempo = UNKNOWN_TEMPO;
   const guessedBars = guessed;
   const skipped: string[] = [];
   if (total > pages.length) skipped.push(`Only the first ${String(pages.length)} of ${String(total)} pages were read.`);

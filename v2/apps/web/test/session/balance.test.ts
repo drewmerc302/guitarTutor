@@ -63,5 +63,8 @@ describe("a song with other tracks", () => {
     expect(storedPieceOf({ ...old, piece }, "t0s0", true)).toEqual(piece);
     // A band that makes no sense is left out, not the piece.
     expect(storedPieceOf({ ...old, version: 2, piece: { ...piece, others: { tracks: "all" } } }, "t0s0")).toEqual(piece);
+    // One without a timing is made again for its pace, once.
+    expect(storedPieceOf({ ...old, version: 2, piece }, "t0s0", true, false)).toBeUndefined();
+    expect(storedPieceOf({ ...old, version: 3, piece }, "t0s0", true, false)).toEqual(piece);
   });
 });

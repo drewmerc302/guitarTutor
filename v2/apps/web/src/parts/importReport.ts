@@ -72,6 +72,10 @@ const TITLES: Partial<Record<ImportIssueCode, string>> = {
  */
 export const PDF_NOTE = "PDF: ";
 
+/** What the notes of songs that were added earlier end on, and what is so now. */
+const WAS_STEPPED = "so you will step through them one at a time.";
+const NOW_SCROLLED = "so the tab scrolls at a steady pace, without sound.";
+
 const SEVERITY_ORDER: Record<IssueSeverity, number> = { error: 0, warn: 1, info: 2 };
 
 /** The issues of one track and of the whole file, each once, the same kind together; problems first. */
@@ -96,7 +100,7 @@ export function issueGroups(issues: readonly ImportIssue[], trackId: string | nu
   return [...groups.entries()]
     .map(([key, g]): IssueGroup => {
       // The codes come from stored data: "constructor" is not a kind of issue the object knows by its own name.
-      const fromReader = g.message.startsWith(PDF_NOTE) ? safeText(g.message.slice(PDF_NOTE.length)) : undefined;
+      const fromReader = g.message.startsWith(PDF_NOTE) ? safeText(g.message.slice(PDF_NOTE.length).replace(WAS_STEPPED, NOW_SCROLLED)) : undefined;
       const title = fromReader ?? (Object.hasOwn(TITLES, g.code) ? TITLES[g.code] : undefined);
       return {
         key,

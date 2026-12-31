@@ -198,7 +198,7 @@ describe("play: transport", () => {
     expect(sink.handedOver().length).toBeGreaterThan(0);
   });
 
-  it("offers only step mode when the timing of the file cannot be trusted", async () => {
+  it("lets a file without a timing go by at its pace without a sound: the loop, the speed and the bars work, a step sounds, and no tempo is kept as its best", async () => {
     const r = await playing();
     const item = (await r.storage.loadItems())[0] as SongItem;
     const file = (await r.storage.loadFile(r.id)) as Uint8Array<ArrayBuffer>;
@@ -208,13 +208,31 @@ describe("play: transport", () => {
     };
     const storage = createMemoryStorage();
     await storage.putItem(shaky, file);
-    const { session } = await sessionRig({ storage });
-    must(await session.play.commands.openItem(r.id));
-    expect(session.play.getState().transport).toMatchObject({ clockMode: "step", enabled: { "clock-metric": false } });
-    const refused = session.play.commands.setClockMode("metric");
-    expect(refused).toMatchObject({ ok: false });
-    expect(session.play.getState().transport?.clockMode).toBe("step");
-    expect(session.play.getState().message).toMatch(/timing/);
+    const { session, world, sink } = await sessionRig({ storage });
+    const { commands } = session.play;
+    must(await commands.openItem(r.id));
+    expect(session.play.getState()).toMatchObject({ silent: true, band: false, transport: { clockMode: "metric", enabled: { "clock-metric": true, speed: true, loop: true } } });
+    commands.setSpeed(0.5);
+    commands.setLoopBars(2, 3);
+    commands.seekBar(2);
+    commands.play();
+    const seen = new Set<number | undefined>();
+    for (let i = 0; i < 40; i++) {
+      world.seconds(0.5);
+      seen.add(session.play.getState().transport?.bar);
+    }
+    expect([...seen].sort()).toEqual([2, 3]);
+    commands.clearLoop();
+    commands.setSpeed(1);
+    commands.backToStart();
+    world.seconds(120);
+    expect(session.play.getState().transport?.playing).toBe(false);
+    expect(sink.handedOver()).toEqual([]);
+    expect(session.library.getState().rows.find((x) => x.id === r.id)?.bestBpm).toBeNull();
+    must(commands.setClockMode("step"));
+    commands.backToStart();
+    commands.stepForward();
+    expect(sink.handedOver().length).toBeGreaterThan(0);
   });
 });
 
@@ -858,7 +876,7 @@ describe("play: a track that comes in late starts at the bar of its first note",
     expect(bar(r)).toBe(1);
   });
 
-  it("opens there silently when the piece can only be stepped through", async () => {
+  it("opens there silently when the piece has no timing", async () => {
     const b = await bench();
     const read = importScore(new TextEncoder().encode(SOLO), { filename: "late.atex" });
     if (!read.ok) throw new Error(read.reason);
@@ -866,7 +884,7 @@ describe("play: a track that comes in late starts at the bar of its first note",
     if (!made.ok) throw new Error(made.reason);
     const tracks = read.value.report.tracks.map((t) => ({ ...t, confidence: { ...t.confidence, timing: 0 } }));
     b.player.load({ ...b.piece("a"), piece: made.value, song: { report: { ...read.value.report, tracks }, trackId: tracks[0]?.id ?? "" } });
-    expect(b.player.getState().transport).toMatchObject({ bar: 4, clockMode: "step", playing: false });
+    expect(b.player.getState().transport).toMatchObject({ bar: 4, clockMode: "metric", playing: false });
     expect(b.sink.handedOver()).toEqual([]);
   });
 });

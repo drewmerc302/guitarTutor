@@ -12,7 +12,9 @@ import type { PreparedPiece } from "../host/protocol";
 import type { Bookmark, DrillOrder, DrillThing, SongSection } from "../types";
 
 /** Changes when the way a piece is prepared changes: older prepared data is then made again from the file. */
-export const PREPARED_VERSION = 2;
+export const PREPARED_VERSION = 3;
+/** The version before a tab without a timing went by at the tempo its file says, or at 80: still good for a song that has its timing. */
+export const PREPARED_TIMED_VERSION = 2;
 /** The version before the other tracks of a song were kept with it: still good for a song that has none. */
 export const PREPARED_ALONE_VERSION = 1;
 

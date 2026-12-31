@@ -8,8 +8,8 @@ export interface SheetProps {
   /** Asked for by the close button, Escape and a press beside the sheet. The sheet closes when `open` turns false. */
   onClose(): void;
   title: string;
-  /** The edge it comes from. */
-  from?: "side" | "bottom";
+  /** The edge it comes from; `middle` is a short message over the middle of the page, whose own buttons close it. */
+  from?: "side" | "bottom" | "middle";
   children: ReactNode;
 }
 
@@ -72,7 +72,7 @@ export function Sheet({ open, onClose, title, from = "side", children }: SheetPr
             <Heading level={2} size={36}>
               <span id={heading}>{title}</span>
             </Heading>
-            <Button onClick={onClose}>Close</Button>
+            {from === "middle" ? null : <Button onClick={onClose}>Close</Button>}
           </header>
           {/* A sheet has the room for rows, wherever it was opened from. */}
           <Lists on={false}>{children}</Lists>
