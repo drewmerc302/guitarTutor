@@ -1159,6 +1159,8 @@ export interface LibraryRow {
   added?: IsoDate;
   /** True for a song that is a chord sheet: it opens in Practice. */
   sheet?: boolean;
+  /** True for a tab whose file has no timing: it scrolls without a sound. */
+  silent?: boolean;
   /** The chords of a chord sheet, each once, in the order they come. */
   chords?: readonly string[];
   /** The tempo something was saved at, bpm; left out for a song, and for a saved view, which has none. */

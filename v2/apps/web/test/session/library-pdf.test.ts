@@ -67,7 +67,7 @@ describe("library: a PDF", () => {
     expect(before).toBe(1);
   });
 
-  it("lowers the timing it trusts when the rhythm is a guess, so Play steps through the notes", async () => {
+  it("lowers the timing it trusts when the rhythm is a guess, and marks the song in the list as one without a sound", async () => {
     const r = await sessionRig({ readPdf: () => Promise.resolve(clean(tex(BLUES), { reader: "text", rhythmGuessed: true, guessedBars: [1, 2, 3] })) });
     must(await r.session.library.commands.importFile(file()));
     const report = r.session.library.getState().importing.vm.report;
@@ -75,6 +75,8 @@ describe("library: a PDF", () => {
     // The panel shows the chosen track's own confidence.
     expect(report?.tracks[0]?.confidence.timing).toBeLessThan(0.5);
     expect(report?.issues.some((i) => /no rhythm/.test(i.message) && i.severity === "warn")).toBe(true);
+    must(await r.session.library.commands.acceptImport());
+    expect(r.session.library.getState().rows[0]?.silent).toBe(true);
   });
 
   it("says in the reader's words why a PDF was refused, and adds nothing", async () => {

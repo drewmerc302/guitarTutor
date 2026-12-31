@@ -440,6 +440,28 @@
   gap: 0 calc(3 * var(--op-space));
 }
 
+/* A tab without a sound says so beside its title, before it is opened. */
+.lib-silent {
+  align-self: center;
+  padding: 0 calc(2 * var(--op-space));
+  border: var(--op-rule-fine) solid var(--op-ink);
+  border-radius: var(--op-corner);
+  font-size: var(--op-type-15);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.lib-silent-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: calc(2 * var(--op-space)) calc(4 * var(--op-space));
+  padding: calc(2 * var(--op-space)) calc(3 * var(--op-space));
+  border-radius: var(--op-corner);
+  background: color-mix(in srgb, var(--op-ink) 8%, var(--op-paper));
+  font-weight: 600;
+}
+
 /* The one line under a title: how it went, in text, the player's bookmarks, and the sections of the file folded up. */
 .lib-line-under {
   display: flex;

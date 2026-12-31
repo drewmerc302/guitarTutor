@@ -464,6 +464,12 @@ export function createLibrary(core: Core, deps: LibraryDeps): Library {
   // -------------------------------------------------------------------------
   // State
 
+  /** Whether the track of a song that Play opens has no timing (play.ts): a chord sheet is played in Practice, which has its own. */
+  function isSilent({ sheet, report, entry }: SongItem): boolean {
+    const { confidence } = report.tracks.find((t) => t.id === entry.trackId) ?? report;
+    return sheet === undefined && confidence.timing < METRIC_CLOCK_MIN_CONFIDENCE;
+  }
+
   /** The row of an item with its practice figures and the place it was left at. */
   function itemRow(item: StoredItem, s: ItemStats | undefined, place: ReturnType<typeof core.places>[string] | null): LibraryRow {
     const id = itemIdOf(item);
@@ -481,6 +487,7 @@ export function createLibrary(core: Core, deps: LibraryDeps): Library {
           warning: item.report.issues.some((i) => i.severity !== "info"),
           ...rowMarks(item),
           ...(isDemo(id) ? { demo: true } : {}),
+          ...(isSilent(item) ? { silent: true } : {}),
           ...(item.sheet === undefined ? {} : { sheet: true, chords: chordsOf(item.sheet) }),
         }
       : { ...shared, ...at, kind: kindOf(item), artist: null, source: KIND_NAMES[kindOf(item)], warning: false, ...factsOf(item.recipe) };

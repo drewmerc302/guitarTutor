@@ -4,10 +4,11 @@ import { chosenIn, deleteWords, NONE as NO_SELECTION, rangeTo, selectAll, select
 import { Button, Check, Choice, LinkButton, SearchField, Select, Tabs, TextLink } from "../../design";
 import { safeText } from "../../design/text";
 import { Example } from "../../parts";
-import { artistKey, songKey, useCommands, useLibrary, type ItemKind, type LibraryRow as LibraryItem, type SavedSort, type Shelf, type SongSort } from "../../session";
+import { artistKey, songKey, useCommands, useLibrary, useSilentSongs, type ItemKind, type LibraryRow as LibraryItem, type SavedSort, type Shelf, type SongSort } from "../../session";
 import { ChooseFiles, ChooseFolder } from "./ChooseFiles";
 import { LibraryRow, type RowActions } from "./LibraryRow";
 import { RecentlyDeleted } from "./RecentlyDeleted";
+import { SilentLine } from "./SilentLine";
 import { pick, useFocusSoon } from "./focus";
 import { rowLabels } from "./labels";
 import { keepPlace, placeIn, rowInView, showRow, type Filters, type Place } from "./place";
@@ -155,12 +156,20 @@ export function LibraryList({ shelf, onFiles, onFolder, onShown, say }: LibraryL
   const [only, setOnly] = useState<Only | typeof ALL>(back?.filters.only ?? ALL);
   const typed = (r: LibraryItem): boolean => (songs === ALL || songKind(r) === songs) && (type === ALL || (r.demo !== true && fileType(r) === type));
   // One row for each song, with the versions of it that the filters let through.
-  const shownSongs = useMemo(() => {
+  const letThrough = useMemo(() => {
     const rows = state.rows.filter((r) => onShelf(r) && (shelf === "saved" || (inList(r) && byArtist(r) && typed(r))));
     const { sort, turned } = shelf === "saved" ? state.savedSort : state;
     const all = songsOf(rows, state.lately, sort, turned);
     return shelf === "saved" || only === ALL ? all : all.filter((s) => ONLY[only].has(s.versions));
   }, [state.rows, state.lately, state.sort, state.turned, state.savedSort, shelf, list, artist?.key, songs, type, only]);
+  // Those without a sound in any version, which one button hides (SilentLine.tsx).
+  const hideSilent = useSilentSongs() === "hide";
+  const hasSilent = useMemo(() => shelf === "songs" && owned.some((r) => r.silent === true), [owned, shelf]);
+  const [shownSongs, silentCount] = useMemo(() => {
+    const heard = letThrough.filter((s) => !s.versions.every((v) => v.silent === true));
+    return [hideSilent ? heard : letThrough, letThrough.length - heard.length] as const;
+  }, [letThrough, hideSilent]);
+  const hiddenCount = hideSilent ? silentCount : 0;
   const rows = useMemo(() => shownSongs.map((s) => s.lead), [shownSongs]);
   const narrowed = useMemo(() => {
     const all = songsOf(every.filter(typed), []);
@@ -171,7 +180,7 @@ export function LibraryList({ shelf, onFiles, onFolder, onShown, say }: LibraryL
   const [goneOpen, setGoneOpen] = useState(false);
   const closest = state.closest[shelf];
   // What the search finds here and the filters keep out.
-  const outside = state.search.trim() === "" ? 0 : Math.max(0, (shelf === "songs" ? songCount(state.rows.filter(onShelf)) : state.matches[shelf].count) - rows.length);
+  const outside = state.search.trim() === "" ? 0 : Math.max(0, (shelf === "songs" ? songCount(state.rows.filter(onShelf)) : state.matches[shelf].count) - letThrough.length);
   const listed = list === undefined ? "" : nameOf(list);
   const byName = artist === undefined ? "" : artist.key === NOBODY ? "songs with no artist" : safeText(artist.name, 60);
   const filters = shelf === "songs" ? [listed, byName, songs === ALL ? "" : SONG_KINDS[songs].many, type === ALL ? "" : type, only === ALL ? "" : ONLY[only].label] : [KINDS.find((k) => k.id === state.kind)?.label ?? ""];
@@ -404,8 +413,9 @@ export function LibraryList({ shelf, onFiles, onFolder, onShown, say }: LibraryL
     );
   } else {
     let found: ReactNode;
-    if (rows.length > 0) {
-      const items = (
+    // Where every song is hidden, the line over the list says so.
+    if (rows.length > 0 || hiddenCount > 0) {
+      const items = rows.length === 0 ? null : (
         <ul className="lib-list" aria-label={shelf === "songs" ? "Your songs" : "Saved practice"}>
           {shownSongs.map(({ key: id, lead: row, versions }) => {
             const lists = shelf === "songs" ? listsOf(row, state.lists, list?.id ?? null) : "";
@@ -600,6 +610,7 @@ export function LibraryList({ shelf, onFiles, onFolder, onShown, say }: LibraryL
               <Select<Only | typeof ALL> label="Only" list options={[{ value: ALL, label: "Every song" }, ...narrowed]} value={only} onChange={setOnly} />
               <SortBy orders={ORDER} sort={state.sort} turned={state.turned} onSort={commands.setSort} />
             </div>
+            {hasSilent ? <SilentLine count={silentCount} say={say} /> : null}
             {undo}
             {found}
           </>

@@ -55,6 +55,7 @@ const sameItem = (a: Row, b: Row): boolean =>
     a.bestBpm === b.bestBpm &&
     a.lastPlayed === b.lastPlayed &&
     a.demo === b.demo &&
+    a.silent === b.silent &&
     a.added === b.added &&
     // The same list for as long as the sheet is the same, and so are the facts of something saved.
     a.chords === b.chords &&

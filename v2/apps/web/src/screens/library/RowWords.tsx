@@ -19,12 +19,20 @@ const NO_SECTIONS: readonly SongSection[] = [];
 
 /** The first line: the title, and the artist after it; for a version among those of its song, the name of its file. */
 export function RowName({ row, version = false }: { row: LibraryRow; version?: boolean }): ReactNode {
-  if (version) return <bdi className="lib-file-name">{safeText(row.file ?? row.title, TITLE_CHARS)}</bdi>;
+  const silent = row.silent === true ? <span className="lib-silent">No sound</span> : null;
+  if (version)
+    return (
+      <span className="lib-line-first">
+        <bdi className="lib-file-name">{safeText(row.file ?? row.title, TITLE_CHARS)}</bdi>
+        {silent}
+      </span>
+    );
   const artist = row.artist === null ? "" : safeText(row.artist, TITLE_CHARS);
   return (
     <span className="lib-line-first">
       <bdi className="lib-title">{safeText(row.title, TITLE_CHARS)}</bdi>
       {artist === "" ? null : <bdi className="lib-artist">{artist}</bdi>}
+      {silent}
     </span>
   );
 }

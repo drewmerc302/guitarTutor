@@ -2,9 +2,9 @@ import type { ImportIssue } from "@gt/contracts";
 import { createElement } from "react";
 import { describe, expect, it } from "vitest";
 import { LibraryScreen } from "../../src/screens/library";
-import type { LibraryRow } from "../../src/session";
+import { silentSongs, type LibraryRow } from "../../src/session";
 import { ImportPanel, type ImportPanelProps } from "../../src/screens/library/ImportPanel";
-import { all, parse } from "../neck/support/markup";
+import { all, parse, type Tag } from "../neck/support/markup";
 import { BLUES, fixtureFile, must, sessionRig } from "../session/rig";
 import { buttons, byName, byRole, draw, importing, listed, nameOf, row, tagText } from "./support/draw";
 
@@ -70,6 +70,37 @@ describe("the list", () => {
     const marked = all(tag, (t) => t.attrs["data-warning"] !== undefined);
     expect(marked).toHaveLength(1);
     expect(text).toContain("Import had warnings");
+  });
+
+  it("marks a song without a sound, says how many there are, and hides them when asked: one that has a version with sound stays", async () => {
+    const some = [
+      row(1, { title: "Tin Roof" }),
+      row(2, { title: "Row Them Home", source: "PDF", silent: true }),
+      row(3, { title: "Night Cars", artist: "The Paper Boats", source: "PDF", silent: true }),
+      row(4, { title: "Night Cars", artist: "The Paper Boats" }),
+    ];
+    const opens = (tag: Tag): string[] => buttons(tag).filter((n) => n.startsWith("Play "));
+    const all = await draw(screen, { state: { library: listed(some) } });
+    expect(opens(all.tag)).toHaveLength(3);
+    expect(all.text).toContain("No sound");
+    expect(all.text).toContain("1 of these songs has no sound");
+    expect(buttons(all.tag)).toContain("Hide songs without sound");
+    silentSongs.set("hide");
+    try {
+      const fewer = await draw(screen, { state: { library: listed(some) } });
+      expect(opens(fewer.tag).join()).toMatch(/Tin Roof.*Night Cars|Night Cars.*Tin Roof/);
+      expect(opens(fewer.tag)).toHaveLength(2);
+      expect(fewer.text).toContain("1 song without sound is hidden.");
+      expect(buttons(fewer.tag)).toContain("Show songs without sound");
+      // With all of them hidden the line is what is left, not "No songs yet".
+      const none = await draw(screen, { state: { library: listed(some.slice(1, 2)) } });
+      expect(none.text).toContain("1 song without sound is hidden.");
+      expect(none.text).not.toMatch(/No songs yet|Nothing here/);
+    } finally {
+      silentSongs.set("show");
+    }
+    // Nothing to say where every song has its sound.
+    expect((await draw(screen, { state: { library: listed(some.slice(0, 1)) } })).text).not.toContain("without sound");
   });
 
   it("puts rename, export and delete one step away", async () => {
