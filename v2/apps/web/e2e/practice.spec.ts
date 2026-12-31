@@ -832,6 +832,8 @@ test.describe("the click on the real session", () => {
   test("a stopped page draws nothing at all", async ({ page }) => {
     await page.goto("/#/harness");
     await call(page, "mountLive");
+    // The songs of the library arrive once, late on a server that has just started, and are drawn then.
+    await withSession(page, (s) => s.ready);
     await page.waitForTimeout(300);
     const pass = (await call(page, "watch", 1500)) as Pass;
     expect(pass.commits).toBe(0);
