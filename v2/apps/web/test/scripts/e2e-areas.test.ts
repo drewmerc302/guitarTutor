@@ -1,6 +1,7 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { EVERY_PUSH, MATRIX, isMatrix, specsFor, unknownSpecs } from "../../scripts/e2e-areas";
+import { lineOf } from "../../scripts/passed";
 
 const SPECS = [
   "added-note.spec.ts",
@@ -35,6 +36,12 @@ const SPECS = [
   "transport.spec.ts",
   "words.spec.ts",
 ];
+
+describe("the list of what passed", () => {
+  it("names a test as Playwright reads it from a list: its project, its file and its titles", () => {
+    expect(lineOf(["", "core", "play.spec.ts", "the loop", "goes round"])).toBe("[core] › play.spec.ts › the loop › goes round");
+  });
+});
 
 const run = (changed: string[], sizes = false) => specsFor(changed, SPECS, { sizes });
 

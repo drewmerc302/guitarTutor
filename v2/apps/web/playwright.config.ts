@@ -34,7 +34,8 @@ export default defineConfig({
   testDir: "e2e",
   // Screenshot snapshots are committed next to the specs.
   snapshotPathTemplate: "{testDir}/{testFileDir}/__screenshots__/{testFileName}/{arg}{ext}",
-  reporter: "list",
+  // `pnpm push:check` has what passed written down as well (scripts/passed.ts).
+  reporter: process.env.GT_PASSED === undefined ? "list" : [["list"], ["./scripts/passed.ts"]],
   retries: 0,
   use: { baseURL: `http://localhost:${port}` },
   // Four, not half the cores: the machine stays usable while a full run goes.

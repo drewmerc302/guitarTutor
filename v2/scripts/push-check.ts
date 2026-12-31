@@ -5,15 +5,19 @@
  * browser test run is spoiled by an edit to the files it serves.
  *
  * Without `--full`, what a push needs: types, package APIs, lint, all unit tests, and the browser tests for what changed
- * since `origin/master` (`e2e:changed --push`). With `--full`, every browser test: run it right after the push.
+ * since `origin/master` (`e2e:changed --push`). With `--full`, every other browser test: run it right after the push.
+ *
+ * Each browser test that passes is written down for its commit (apps/web/scripts/passed.ts), in the git folder of the
+ * other checkout. `--full` runs the ones that are not there: all of them when nothing ran before, and after a run that
+ * failed or was stopped only what is left. `pnpm e2e:all` always runs every one.
  *
  * The other checkout is `<main checkout>-tests` (GT_TEST_COPY names another). It is made on the first run and kept, and
  * nothing is ever edited there. The lock every heavy run shares (scripts/locked.ts) is held from before the checkout
  * changes commit until the last test, so two of these take turns.
  */
 import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync } from "node:fs";
-import { dirname } from "node:path";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const repo = fileURLToPath(new URL("../..", import.meta.url));
@@ -31,7 +35,7 @@ const since = (from: number): string => `${((Date.now() - from) / 60_000).toFixe
 function step(name: string, command: string, ...rest: string[]): void {
   const start = Date.now();
   console.log(`\n== ${name}`);
-  const { status } = spawnSync(command, rest, { cwd: `${copy}/v2`, stdio: "inherit" });
+  const { status } = spawnSync(command, rest, { cwd: `${copy}/v2`, stdio: "inherit", env: { ...process.env, GT_PASSED: passed } });
   if (status !== 0) {
     console.error(`\nNOT READY: ${name} failed for ${commit.slice(0, 8)}, after ${since(began)}.`);
     process.exit(1);
@@ -48,9 +52,18 @@ if (edited !== "") {
 git(copy, "checkout", "--detach", "--quiet", commit);
 console.log(`Testing ${git(copy, "log", "-1", "--format=%h %s")}\nin ${copy}`);
 
+// What has passed on this commit; the lists of other commits are of no more use.
+const lists = git(copy, "rev-parse", "--path-format=absolute", "--git-path", "gt-passed");
+const passed = join(lists, `${commit}.txt`);
+mkdirSync(lists, { recursive: true });
+for (const name of readdirSync(lists)) if (join(lists, name) !== passed) rmSync(join(lists, name));
+
 step("Packages", "pnpm", "install", "--frozen-lockfile", "--prefer-offline");
-if (full) step("Every browser test", "pnpm", "e2e:all");
-else {
+if (full) {
+  const before = existsSync(passed) ? new Set(readFileSync(passed, "utf8").split("\n").filter((l) => l !== "")).size : 0;
+  if (before === 0) step("Every browser test", "pnpm", "e2e:all");
+  else step(`Every browser test but the ${String(before)} that passed on this commit before`, "pnpm", "e2e:all", `--test-list-invert=${passed}`);
+} else {
   step("Types, package APIs, lint and unit tests", "pnpm", "verify");
   step("Browser tests for what changed", "pnpm", "e2e:changed", "--push");
 }

@@ -12,7 +12,7 @@
  * run it once before a merge. `pnpm e2e:all` is everything.
  *
  * Before a push, `--push`: the size checks too, the specs that look at the whole app (`EVERY_PUSH`), and everything for a
- * file this map cannot place. `pnpm push:check` runs that beside the work, and `pnpm push:check --full` everything after.
+ * file this map cannot place. `pnpm push:check` runs that beside the work, and `pnpm push:check --full` the rest after.
  *
  * Paths are relative to apps/web.
  */
