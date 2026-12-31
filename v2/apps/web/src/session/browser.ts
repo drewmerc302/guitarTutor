@@ -19,6 +19,7 @@ import { installAsked } from "./installAsked";
 import type { KeptNote } from "./kept";
 import { balance } from "./balance";
 import { noSoundTold, silentSongs } from "./noSound";
+import { progressSeen } from "./progressSeen";
 import { volume } from "./volume";
 
 /** What the app frame knows and the session does not: the addresses. */
@@ -207,6 +208,7 @@ volume.keepIn(keptAs("guitar-tutor-volume"));
 balance.keepIn(keptAs("guitar-tutor-balance"));
 noSoundTold.keepIn(keptAs("guitar-tutor-no-sound"));
 silentSongs.keepIn(keptAs("guitar-tutor-silent-songs"));
+progressSeen.keepIn(keptAs("guitar-tutor-progress-seen"));
 clickSound.keepIn(keptAs("guitar-tutor-click-sound"));
 guitarFinish.keepIn(keptAs("guitar-tutor-guitar-finish"));
 installAsked.keepIn(keptAs("guitar-tutor-install-asked"));

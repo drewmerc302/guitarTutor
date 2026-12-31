@@ -1,11 +1,12 @@
 import type { IsoDate } from "@gt/contracts";
-import { useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { Button, Heading, TextField } from "../../design";
 import { dateWords } from "../../design/dates";
 import { safeText } from "../../design/text";
-import { Example, Sheet } from "../../parts";
-import { useCommands, usePractice, type PracticeState } from "../../session";
+import { Sheet } from "../../parts";
+import { PracticePicture, progressSeen, useCommands, usePractice, useProgressSeen, type PracticeState } from "../../session";
 import { dayByKey, monthDays, monthFrom, monthName, monthOf, tempoPoints, totalOf, totalOfMonth, weekStart, type IsoMonth, type Total } from "./calendar";
+import { progressExample } from "./progressExample";
 import { SaidProvider, StatusLine, useFieldError, useSay } from "./Status";
 import { bpmWords, dayWords, minutesWords, timeWords } from "./words";
 import "./practice.css";
@@ -31,22 +32,76 @@ export function ProgressPage(): ReactNode {
 }
 
 export function Progress(): ReactNode {
+  const head = useRef<HTMLElement>(null);
+  const empty = usePractice((s) => Object.keys(s.days).length === 0);
+  const first = useProgressSeen() === "no" && empty;
+  const clear = (): void => {
+    progressSeen.set("yes");
+    // The button goes with the example.
+    const title = head.current?.querySelector("h1");
+    if (title == null) return;
+    title.tabIndex = -1;
+    title.focus({ preventScroll: true });
+  };
+  return (
+    <div className="progress">
+      <header ref={head} className="progress-head">
+        <Heading level={1} size={36}>
+          Progress
+        </Heading>
+      </header>
+      {first ? <FirstVisit onClear={clear} /> : <Kept />}
+    </div>
+  );
+}
+
+/** What the page tracks, by the numbers they have in the example. */
+const TRACKED = ["How long you practice", "Which days, and what you did on each", "How much faster you get"] as const;
+
+/** Before anything was practiced, once: the page as it is after two months, with what it tracks. It goes when it is cleared, or when the page is left. */
+function FirstVisit({ onClear }: { onClear(): void }): ReactNode {
+  const today = usePractice((s) => s.today);
+  const part = useMemo(() => progressExample(today), [today]);
+  useEffect(
+    () => () => {
+      if (!window.location.hash.startsWith("#/progress")) progressSeen.set("yes");
+    },
+    [],
+  );
+  return (
+    <>
+      <section className="progress-first" data-part="progress-first" aria-label="What Progress tracks">
+        <div>
+          <Heading level={2} size={24}>
+            Your practice is tracked here automatically
+          </Heading>
+          <ol className="progress-tracked">
+            {TRACKED.map((what) => (
+              <li key={what}>{what}</li>
+            ))}
+          </ol>
+          <p>Below is an example of two months. Yours starts the first time you practice anything for a minute.</p>
+        </div>
+        <Button onClick={onClear}>Got it, clear the example</Button>
+      </section>
+      <div className="progress-example" data-part="example" aria-hidden="true" inert>
+        <PracticePicture part={part}>
+          <Kept />
+        </PracticePicture>
+      </div>
+    </>
+  );
+}
+
+/** The log itself. */
+function Kept(): ReactNode {
   const { days, today, log, tempos } = usePractice((s) => s);
   const [day, setDay] = useState<IsoDate>(today);
   const empty = Object.keys(days).length === 0;
   const month = monthOf(today);
   const before = monthFrom(month, -1);
   return (
-    <div className="progress">
-      <header className="progress-head">
-        <a className="op-link topic-back" data-control="link" href="#/practice">
-          <span aria-hidden="true">{"\u2039"}</span>
-          <span className="op-link-text">All practice</span>
-        </a>
-        <Heading level={1} size={36}>
-          Progress
-        </Heading>
-      </header>
+    <>
       <div className="progress-figures">
         <Figure part="today" label="Today" total={{ minutes: log.todayMinutes, days: 1 }} under={log.streak > 1 ? `${daysWords(log.streak)} in a row` : ""} />
         <Figure part="week" label="This week" total={totalOf(days, weekStart(today), today)} />
@@ -61,7 +116,7 @@ export function Progress(): ReactNode {
         </section>
         {empty ? <Nothing /> : <Tempos tempos={tempos} />}
       </div>
-    </div>
+    </>
   );
 }
 
@@ -325,7 +380,7 @@ function Tempos({ tempos }: { readonly tempos: PracticeState["tempos"] }): React
   );
 }
 
-/** Before anything was practiced: that there is nothing to fill in, and what it will look like. */
+/** Before anything was practiced: that there is nothing to fill in, and where to begin. */
 function Nothing(): ReactNode {
   return (
     <section className="progress-nothing" data-part="empty-log">
@@ -333,13 +388,6 @@ function Nothing(): ReactNode {
       <a className="op-button op-command" data-control="command" href="#/practice">
         Choose something to practice
       </a>
-      <Example of="how a tempo is shown">
-        <div className="op-example-row">
-          <span className="op-example-title">A minor pentatonic, box 1</span>
-          <span className="op-example-fact">60 to 90 bpm</span>
-          <span className="op-example-fact">+30</span>
-        </div>
-      </Example>
     </section>
   );
 }

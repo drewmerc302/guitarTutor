@@ -11,7 +11,7 @@ import { PracticeScreen } from "../../src/screens/practice/PracticeScreen";
 import { Progress } from "../../src/screens/practice/Progress";
 import { Stage } from "../../src/screens/practice/Stage";
 import { Extras, Transport } from "../../src/screens/practice/Transport";
-import { SessionProvider, type PracticeState, type ScreenSession } from "../../src/session";
+import { progressSeen, SessionProvider, type PracticeState, type ScreenSession } from "../../src/session";
 import { all, parse, part, type Tag } from "../neck/support/markup";
 import { fakeSession } from "../session/fake";
 import { must, sessionRig } from "../session/rig";
@@ -440,8 +440,10 @@ describe("strumming a progression", () => {
 describe("Progress", () => {
   const row = (li: Tag): string => words(li).replace(/\s+/g, " ").trim();
 
-  it("on a first visit says there is nothing to fill in, and a session can be logged", async () => {
+  it("once the example was seen says there is nothing to fill in, and a session can be logged", async () => {
+    progressSeen.set("yes");
     const out = draw((await sessionRig()).session, Progress);
+    progressSeen.set("no");
     expect(words(part(out, "empty-log")[0] as Tag)).toContain("Nothing to fill in");
     expect(buttons(out)).toContain("Log a session");
     expect(part(out, "tempos")).toHaveLength(0);
@@ -510,9 +512,9 @@ describe("the whole screen", () => {
     expect(part(quiet, "note-line")).toHaveLength(0);
   });
 
-  it("is one page: its name, Start and what to show at the left, then the neck and its tab, with today and Progress in More", async () => {
+  it("is one page: its name, Start and what to show at the left, then the neck and its tab, with today in More", async () => {
     const more = draw((await sessionRig()).session, Extras);
-    expect(byName(more, "a").map((a) => a.attrs.href)).toEqual(["#/progress"]);
+    expect(part(more, "today")).toHaveLength(1);
     expect(words(part(more, "today")[0] as Tag)).toBe("0 minutes");
     const html = renderToStaticMarkup(createElement(SessionProvider, { session: (await sessionRig()).session }, createElement(PracticeScreen)));
     const at = ['data-part="topic"', 'class="practice-transport"', "data-neck=", 'class="practice-tab"'].map((c) => html.indexOf(c));

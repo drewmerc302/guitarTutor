@@ -5,6 +5,7 @@
  */
 
 export {
+  PracticePicture,
   SessionProvider,
   useCalibrationFlash,
   useCommands,
@@ -25,6 +26,7 @@ export { CLICK_SOUNDS, useClickSound, type ClickSound } from "./clickSound";
 export { GUITAR_FINISHES, setGuitarFinish, useGuitarFinish, type GuitarFinish } from "./guitarFinish";
 export { setInstallAsked, useInstallAsked } from "./installAsked";
 export { noSoundSeen, noSoundTold, sawNoSound, silentSongs, useNoSoundTold, useSilentSongs } from "./noSound";
+export { progressSeen, useProgressSeen } from "./progressSeen";
 export { TOUR_STEPS, tour, useTour } from "./tour";
 export { setVolume, useVolume, VOLUME_STEP } from "./volume";
 export { playableCount, trackRows } from "./trackChoice";

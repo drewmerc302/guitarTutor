@@ -474,12 +474,20 @@ test.describe("each kind of drill, playing", () => {
 });
 
 test.describe("Progress", () => {
-  test("is in More; a session is logged on the day that is chosen, taken out, and put back", async ({ page }) => {
+  test("shows an example until it is cleared, once; a session is logged on the day that is chosen, taken out, and put back", async ({ page }) => {
     await openPractice(page);
-    await openMore(page);
     await page.getByRole("link", { name: "Progress" }).click();
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Progress");
+    const example = page.locator('[data-part="example"]');
+    await expect(example.locator('[data-part="tempos"] li')).toHaveCount(8);
+    // A picture: nothing in it can be pressed or reached.
+    await expect(example).toHaveAttribute("inert", "");
+    await page.getByRole("button", { name: "Got it, clear the example" }).click();
+    await expect(page.getByRole("heading", { level: 1 })).toBeFocused();
+    await expect(example).toHaveCount(0);
+    await page.reload();
     await expect(page.locator('[data-part="empty-log"]')).toContainText("logged by itself");
+    await expect(example).toHaveCount(0);
     // The arrow keys go from day to day, over the days there are.
     await page.locator('.progress-day[aria-current="date"]').focus();
     await page.keyboard.press("ArrowLeft");

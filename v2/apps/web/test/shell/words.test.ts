@@ -4,12 +4,13 @@ import { PLACES, capoWords, delayWords, pageTitle, replaceWords, tapWords } from
 
 describe("words of the shell", () => {
   it("names the two destinations in the order of the navigation", () => {
-    expect(PLACES.map((p) => p.screen)).toEqual(["practice", "library"]);
-    expect(PLACES.map((p) => p.name)).toEqual(["Practice", "Songs"]);
+    expect(PLACES.map((p) => p.place)).toEqual(["practice", "library", "progress"]);
+    expect(PLACES.map((p) => p.name)).toEqual(["Practice", "Songs", "Progress"]);
   });
 
   it("puts the song before the screen in the title of the page, and the app last", () => {
     expect(pageTitle("library", null)).toBe("Songs | Guitar Tutor");
+    expect(pageTitle("progress", null)).toBe("Progress | Guitar Tutor");
     expect(pageTitle("play", "Blues in B")).toBe("Blues in B | Play along | Guitar Tutor");
     expect(pageTitle("play", null)).toBe("Play along | Guitar Tutor");
   });

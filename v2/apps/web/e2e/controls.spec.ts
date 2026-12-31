@@ -166,7 +166,6 @@ for (const [width, height, density] of [
         s.practice.commands.setSilentBars({ play: 3, mute: 1 });
       });
       await expectKit(page, "Practice, the click", 1);
-      await page.locator("[data-part=more]").click();
       await page.getByRole("link", { name: "Progress" }).click();
       await withSession(page, (s) => {
         s.practice.commands.logSession(30, "Lesson");

@@ -197,7 +197,7 @@ A PDF exported from Guitar Pro or Power Tab, where the fret numbers are text, is
 
 ## Progress, settings and your data
 
-- What you play is logged by itself. **Progress** shows the minutes of each day, how the tempo of each drill has moved since the first time, and a note to yourself for next time.
+- What you play is logged by itself. **Progress**, beside Practice and Songs, shows the minutes of each day, how the tempo of each drill has moved since the first time, and a note to yourself for next time.
 - **Settings** has the tuning, the capo, a left-handed neck, the labels, the sound, and eleven looks for the whole app (Clear sky, in most of these pictures, is the one it starts in).
 - Your songs, your practice and your settings stay on your device, in the browser's storage. There are no accounts. **Back up or restore**, at the top right of Songs, puts all of it in one file: songs, lists, saved practice, history and settings. Restore that file on another device to have it all there. The same is in Settings.
 - The site at guitar.drewmerc.com counts page visits with Vercel Web Analytics: the name of the page, the site you came from, your rough location and the kind of device and browser. It sets no cookies and never sends your songs or what you play. A copy you run yourself counts nothing.

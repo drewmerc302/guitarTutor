@@ -146,7 +146,7 @@ function Framed({ children, route, place: page }: { readonly children: ReactNode
   useEffect(() => {
     // A song is named on its own page only: the player keeps its song open behind the other pages.
     const sheet = page === "practice/songs";
-    document.title = pageTitle(sheet ? "library" : screen, sheet ? strummed : screen === "play" ? playing : null);
+    document.title = pageTitle(sheet ? "library" : page === "progress" ? page : screen, sheet ? strummed : screen === "play" ? playing : null);
   }, [screen, page, playing, strummed]);
 
   // Moving on puts the focus on the new screen's heading, or on the screen itself when it has none; an address typed in or a back button does the same.
@@ -245,7 +245,7 @@ function Framed({ children, route, place: page }: { readonly children: ReactNode
         onHold={commands.holdToast}
       />
       {bare ? null : (
-      <TopBar screen={current} onGo={() => void (moved.current = true)} onSettings={commands.openSettings} onInstall={() => setOpen("install")} />
+      <TopBar place={current} onGo={() => void (moved.current = true)} onSettings={commands.openSettings} onInstall={() => setOpen("install")} />
       )}
       <div className={locked ? "shell-notes shell-sound" : "shell-notes"} data-on={locked || state.storageNotice !== null ? "" : undefined}>
         {/* Always on the page, so that what is put into it is read out; the button is a control and stays outside. */}

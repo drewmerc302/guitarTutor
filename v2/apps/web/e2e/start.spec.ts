@@ -141,10 +141,13 @@ test.describe("the demo piece can be deleted, and stays deleted", () => {
 test.describe("the empty screens", () => {
   test("Progress with no sessions", async ({ page }) => {
     await openApp(page, { hash: "#/practice/scales" });
-    await page.locator('[data-part="more"]').click();
+    await page.getByRole("link", { name: "Progress" }).click();
+    // The example is for the first visit: it is not there again, also when it was left as it was.
+    await expect(page.getByRole("heading", { name: "Your practice is tracked here automatically" })).toBeVisible();
+    await page.getByRole("link", { name: "Songs", exact: true }).click();
     await page.getByRole("link", { name: "Progress" }).click();
     await expect(page.getByText("Nothing to fill in: practice anything for a minute and it is logged by itself.")).toBeVisible();
-    await expect(page.locator('[data-part="example"]')).toContainText("Example of how a tempo is shown");
+    await expect(page.locator('[data-part="example"]')).toHaveCount(0);
     await page.getByRole("link", { name: "Choose something to practice" }).click();
     await expect(page).toHaveURL(/#\/practice$/);
   });

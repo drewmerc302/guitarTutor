@@ -59,6 +59,7 @@ test.describe("frame", () => {
     for (const [name, address] of [
       ["Practice", "practice"],
       ["Songs", "library"],
+      ["Progress", "progress"],
     ] as const) {
       await nav(page).getByRole("link", { name }).click();
       await expect(page).toHaveURL(new RegExp(`#/${address}$`));
@@ -67,7 +68,7 @@ test.describe("frame", () => {
       await expect(nav(page).locator('[aria-current="page"]')).toHaveCount(1);
       // A bar under the current place in the color the look has for it (DX-03), and nothing visible under the others.
       expect(await bar(name)).toBe(rgb("bar-mark"));
-      for (const other of ["Practice", "Songs"].filter((n) => n !== name)) expect(await bar(other)).toBe("rgba(0, 0, 0, 0)");
+      for (const other of ["Practice", "Songs", "Progress"].filter((n) => n !== name)) expect(await bar(other)).toBe("rgba(0, 0, 0, 0)");
     }
   });
 
@@ -109,9 +110,9 @@ test.describe("frame", () => {
 test.describe("top bar", () => {
   const screens = ["practice", "play", "library"] as const;
 
-  test("holds Practice, Songs and Settings, in that order, and nothing else", async ({ page }) => {
+  test("holds Practice, Songs, Progress and Settings, in that order, and nothing else", async ({ page }) => {
     await openApp(page);
-    await expect(nav(page).getByRole("link")).toHaveText(["Practice", "Songs"]);
+    await expect(nav(page).getByRole("link")).toHaveText(["Practice", "Songs", "Progress"]);
     await expect(top(page).getByRole("button")).toHaveText(["Settings"]);
     await expect(top(page).getByRole("combobox")).toHaveCount(0);
     await expect(top(page)).not.toContainText(/Key|Tuning|Capo|Lens|Labels/);

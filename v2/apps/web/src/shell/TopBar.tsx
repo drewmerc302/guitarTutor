@@ -1,12 +1,12 @@
 import type { PointerEvent, ReactNode } from "react";
 import { Button } from "../design";
-import { BALANCE_STEP, balanceWords, setBalance, setVolume, useBalance, usePlay, useShell, useVolume, VOLUME_STEP, type Screen } from "../session";
+import { BALANCE_STEP, balanceWords, setBalance, setVolume, useBalance, usePlay, useShell, useVolume, VOLUME_STEP } from "../session";
 import { askToInstall, useInstallWay } from "./install";
-import { APP_NAME, PLACES } from "./words";
+import { APP_NAME, PLACES, type Place } from "./words";
 
 interface Props {
   /** The place on show. */
-  screen: Screen;
+  place: Place;
   /** Something moved the player to another screen: the shell puts the focus where it begins. */
   onGo(): void;
   onSettings(): void;
@@ -15,14 +15,14 @@ interface Props {
 }
 
 /** The destinations as real links, each a place; the current one is marked by a 3 px bar, a heavier weight and `aria-current`, never by a fill or by color alone (DX-03). */
-export function Places({ screen, onGo }: { screen: Screen; onGo(): void }): ReactNode {
+export function Places({ place: here, onGo }: { place: Place; onGo(): void }): ReactNode {
   return (
     <nav aria-label="Main" className="shell-nav">
       <ul>
-        {PLACES.map((place) => (
-          <li key={place.screen}>
-            <a href={`#/${place.screen}`} data-control="place" data-name={place.name} aria-current={screen === place.screen ? "page" : undefined} onClick={onGo}>
-              {place.name}
+        {PLACES.map(({ place, name }) => (
+          <li key={place}>
+            <a href={`#/${place}`} data-control="place" data-name={name} aria-current={here === place ? "page" : undefined} onClick={onGo}>
+              {name}
             </a>
           </li>
         ))}
@@ -84,13 +84,13 @@ function Install({ onSteps }: { onSteps(): void }): ReactNode {
  * and is the same on every screen, but for the balance of a song with its band, which stands left of the volume and moves nothing. The wordmark is a link to the page all practice starts from. A window too narrow for it never gets
  * here: it is shown the one screen of CX-07 instead.
  */
-export function TopBar({ screen, onGo, onSettings, onInstall }: Props): ReactNode {
+export function TopBar({ place, onGo, onSettings, onInstall }: Props): ReactNode {
   return (
     <header className="shell-top">
       <a className="shell-wordmark" data-control="place" href="#/practice" onClick={onGo}>
         {APP_NAME}
       </a>
-      <Places screen={screen} onGo={onGo} />
+      <Places place={place} onGo={onGo} />
       <Balance />
       <Volume />
       <Install onSteps={onInstall} />

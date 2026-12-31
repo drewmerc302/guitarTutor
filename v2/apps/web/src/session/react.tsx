@@ -1,6 +1,6 @@
 /** The session in React. A component re-renders only when what it reads changes. */
 
-import { createContext, useContext, useRef, useSyncExternalStore, type ReactNode } from "react";
+import { createContext, useContext, useMemo, useRef, useSyncExternalStore, type ReactNode } from "react";
 import type {
   ExploreCommands,
   Facade,
@@ -9,6 +9,7 @@ import type {
   PlayFrame,
   PracticeBeat,
   PracticeCommands,
+  PracticeState,
   ScreenSession,
   ShellCommands,
   TunerCommands,
@@ -47,6 +48,16 @@ const SessionContext = createContext<ScreenSession | null>(null);
 /** Gives the session to everything below it. */
 export function SessionProvider({ session, children }: { readonly session: ScreenSession; readonly children?: ReactNode }): ReactNode {
   return <SessionContext value={session}>{children}</SessionContext>;
+}
+
+/** What is under it finds `part` in place of that much of the state of Practice: for a picture of a page, which is made inert. */
+export function PracticePicture({ part, children }: { readonly part: Partial<PracticeState>; readonly children: ReactNode }): ReactNode {
+  const session = useSession();
+  const shown = useMemo((): ScreenSession => {
+    const state = { ...session.practice.getState(), ...part };
+    return { ...session, practice: { ...session.practice, getState: () => state, subscribe: () => () => undefined } };
+  }, [session, part]);
+  return <SessionContext value={shown}>{children}</SessionContext>;
 }
 
 function useSession(): ScreenSession {

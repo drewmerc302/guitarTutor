@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { LibraryScreen } from "../../src/screens/library";
 import { PlayScreen } from "../../src/screens/play";
 import { ProgressPage } from "../../src/screens/practice";
+import { progressSeen } from "../../src/session";
 import { part, all, type Tag } from "../neck/support/markup";
 import { buttons, byName, draw, listed, row, tagText } from "../library/support/draw";
 
@@ -88,11 +89,18 @@ describe("the page of songs", () => {
 });
 
 describe("Progress with no sessions", () => {
-  it("says there is nothing to fill in, leads to the drills, and shows an example", async () => {
+  it("on a first visit says what is tracked, over an example that cannot be pressed; then that there is nothing to fill in, and leads to the drills", async () => {
+    const first = await draw(createElement(ProgressPage));
+    expect(first.text).toContain("Your practice is tracked here automatically");
+    const [example] = part(first.tag, "example");
+    expect(example?.attrs.inert).toBeDefined();
+    expect(example === undefined ? 0 : part(example, "tempos").length).toBe(1);
+    progressSeen.set("yes");
     const { tag, text } = await draw(createElement(ProgressPage));
+    progressSeen.set("no");
     expect(text).toContain("Nothing to fill in: practice anything for a minute and it is logged by itself.");
     expect(byName(tag, "a").map((a) => a.attrs.href)).toContain("#/practice");
-    expectExample(tag, "how a tempo is shown");
+    expect(part(tag, "example")).toHaveLength(0);
   });
 });
 

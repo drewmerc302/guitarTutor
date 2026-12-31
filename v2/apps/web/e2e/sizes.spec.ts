@@ -134,7 +134,7 @@ test.describe("the top bar at every size", () => {
           expect(bar.outside, `${where}: nothing outside the bar`).toBe(0);
           expect(bar.sideways, `${where}: nothing sideways`).toBe(false);
           if (text === "200%") {
-            for (const place of ["Practice", "Songs"]) {
+            for (const place of ["Practice", "Songs", "Progress"]) {
               const at = await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: place }).boundingBox();
               expect((at?.x ?? -1) >= 0 && (at?.x ?? 0) + (at?.width ?? 0) <= width + 0.5, `${where}: ${place} is across the window`).toBe(true);
             }
@@ -143,7 +143,7 @@ test.describe("the top bar at every size", () => {
           }
           expect(await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth), `${where}: the page does not scroll sideways`).toBe(false);
           // Every place and Settings can be reached.
-          for (const place of ["Practice", "Songs"]) await expect(page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: place })).toBeVisible();
+          for (const place of ["Practice", "Songs", "Progress"]) await expect(page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: place })).toBeVisible();
           await expect(page.getByRole("button", { name: "Settings" })).toBeVisible();
         }
       }

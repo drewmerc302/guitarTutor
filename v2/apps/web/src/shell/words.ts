@@ -1,9 +1,13 @@
 import type { CopyHolds, Screen } from "../session";
 
-/** The two destinations: the drills, and the songs with the player they open in. */
-export const PLACES: readonly { screen: Screen; name: string }[] = [
-  { screen: "practice", name: "Practice" },
-  { screen: "library", name: "Songs" },
+/** A destination of the top bar: a screen, or the page of what was practiced, which is one of Practice's. */
+export type Place = Screen | "progress";
+
+/** The three destinations: the drills, the songs with the player they open in, and what was practiced. */
+export const PLACES: readonly { place: Place; name: string }[] = [
+  { place: "practice", name: "Practice" },
+  { place: "library", name: "Songs" },
+  { place: "progress", name: "Progress" },
 ];
 
 export const APP_NAME = "Guitar Tutor";
@@ -11,20 +15,21 @@ export const APP_NAME = "Guitar Tutor";
 /** Every screen, in the order the key list names them. */
 export const SCREENS: readonly Screen[] = ["practice", "play", "library"];
 
-const SCREEN_NAMES: Readonly<Record<Screen, string>> = { practice: "Practice", play: "Play along", library: "Songs" };
+const PLACE_NAMES: Readonly<Record<Place, string>> = { practice: "Practice", play: "Play along", library: "Songs", progress: "Progress" };
 
-/** The name of a screen. */
-export const placeName = (screen: Screen): string => SCREEN_NAMES[screen];
+/** The name of a screen, or of Progress. */
+export const placeName = (place: Place): string => PLACE_NAMES[place];
 
 /** The destination a page belongs to: the player and the song sheets to Songs, what was saved while practicing to Practice. */
-export function placeOf(screen: Screen, page: string | undefined): Screen {
+export function placeOf(screen: Screen, page: string | undefined): Place {
+  if (page === "progress") return "progress";
   if (page === "saved") return "practice";
   return screen === "play" || page === "practice/songs" ? "library" : screen;
 }
 
-/** The text of the browser tab: the open song, then the screen, then the app. */
-export function pageTitle(screen: Screen, song: string | null): string {
-  return [song, placeName(screen), APP_NAME].filter((part) => part !== null && part !== "").join(" | ");
+/** The text of the browser tab: the open song, then the place, then the app. */
+export function pageTitle(place: Place, song: string | null): string {
+  return [song, placeName(place), APP_NAME].filter((part) => part !== null && part !== "").join(" | ");
 }
 
 /** The capo in words: "No capo", "Capo 2". */

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { SpeedTrainer } from "@gt/contracts";
-import { Button, Go, inertWhen, Readout, Stepper, TextLink, Toggle, useLists } from "../../design";
+import { Button, Go, inertWhen, Readout, Stepper, Toggle, useLists } from "../../design";
 import { Sheet } from "../../parts";
 import { useCommands, usePractice, usePracticeBeat } from "../../session";
 import { PickUpAgain } from "./Picker";
@@ -172,7 +172,6 @@ export function Extras(): ReactNode {
         <Readout caption="Today" className="practice-today">
           <span data-part="today">{minutesWords(minutes)}</span>
         </Readout>
-        <TextLink href="#/progress">Progress</TextLink>
       </div>
     </div>
   );

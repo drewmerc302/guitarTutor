@@ -28,7 +28,7 @@ async function draw({ screen = "library", layout = "stand", shell = {}, instrume
 }
 
 describe("the frame", () => {
-  it("has real links to the two places, and marks the current one for a screen reader", async () => {
+  it("has real links to the three places, and marks the current one for a screen reader", async () => {
     const { page } = await draw({ screen: "practice" });
     const nav = named(page, "nav").filter((n) => n.attrs["aria-label"] === "Main");
     expect(nav).toHaveLength(1);
@@ -36,6 +36,7 @@ describe("the frame", () => {
     expect(links.map((a) => [words(a), a.attrs.href])).toEqual([
       ["Practice", "#/practice"],
       ["Songs", "#/library"],
+      ["Progress", "#/progress"],
     ]);
     expect(links.filter((a) => a.attrs["aria-current"] === "page").map(words)).toEqual(["Practice"]);
   });
@@ -125,7 +126,7 @@ describe("the top bar", () => {
     const { page } = await draw({ screen: "practice", instrument: { words: "Drop D, capo 2", standard: false } });
     const top = bar(page);
     // The wordmark is a link to the page all practice starts from, ahead of the two places.
-    expect(named(top, "a").map(words)).toEqual(["Guitar Tutor", "Practice", "Songs"]);
+    expect(named(top, "a").map(words)).toEqual(["Guitar Tutor", "Practice", "Songs", "Progress"]);
     expect(named(top, "button").map(words)).toEqual(["Settings"]);
     expect(words(top)).not.toMatch(/Key|Tuning|Capo|Labels|Lens/);
   });

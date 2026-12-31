@@ -116,11 +116,11 @@ test("Practice and what was saved: saved views, See it as a song, and every kind
     await expectWords(page, `Practice, ${kind}`);
   }
   await withSession(page, (s) => s.practice.commands.changeDrill("strumming"));
-  await page.locator('[data-part="more"]').click();
   await page.getByRole("link", { name: "Progress" }).click();
+  await expectWords(page, "Progress on a first visit");
   await withSession(page, (s) => void s.practice.commands.logSession(30, "Lesson"));
   await expectWords(page, "Progress");
-  await page.getByRole("link", { name: "All practice" }).click();
+  await page.getByRole("link", { name: "Practice", exact: true }).click();
   await expectWords(page, "Practice, with what was done last time");
   await page.goBack();
   await page.goBack();

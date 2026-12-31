@@ -3429,8 +3429,78 @@
   font: 800 var(--op-type-24) / 1.1 var(--op-font-display);
 }
 
-.op .progress-nothing .op-example {
-  align-self: stretch;
+.op .progress-nothing .op-button {
+  color: var(--op-ink);
+  text-decoration: none;
+}
+
+/* On a first visit: what is tracked, and under it the page filled with an example, in the dashed frame of one. The numbers of the list stand at the parts they are about. */
+.op .progress-first {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: calc(3 * var(--op-space)) calc(6 * var(--op-space));
+  padding-block: calc(3 * var(--op-space));
+}
+
+.op .progress-first .op-heading {
+  margin: 0;
+}
+
+.op .progress-tracked {
+  display: flex;
+  flex-wrap: wrap;
+  gap: calc(1 * var(--op-space)) calc(5 * var(--op-space));
+  margin: calc(2 * var(--op-space)) 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: tracked;
+  font: 600 var(--op-text) / 1.3 var(--op-font-text);
+}
+
+.op .progress-tracked li {
+  counter-increment: tracked;
+}
+
+.op .progress-example {
+  padding: 0 calc(4 * var(--op-space)) calc(3 * var(--op-space));
+  border: var(--op-rule-plain) dashed var(--op-ink);
+  border-radius: var(--op-corner);
+}
+
+.op .progress-tracked li::before,
+.op .progress-example .progress-figures::before,
+.op .progress-example .progress-columns > section > .progress-title:first-child::before {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  border: 2px solid var(--op-ink);
+  border-radius: 50%;
+  background: var(--op-now);
+  color: var(--op-ink);
+  content: "1";
+  font: 900 0.9375rem / 1 var(--op-font-display);
+}
+
+.op .progress-tracked li::before {
+  margin-right: 0.4em;
+  content: counter(tracked);
+}
+
+.op .progress-example .progress-figures::before {
+  align-self: center;
+  margin-right: calc(-5 * var(--op-space));
+}
+
+.op .progress-example .progress-columns > .progress-days > .progress-title:first-child::before {
+  content: "2";
+}
+
+.op .progress-example .progress-columns > :not(.progress-days) > .progress-title:first-child::before {
+  content: "3";
 }
 
 .op .progress-form {

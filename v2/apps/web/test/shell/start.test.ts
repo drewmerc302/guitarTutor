@@ -51,7 +51,7 @@ describe("the wordmark", () => {
     expect(mark).toHaveLength(1);
     expect(mark[0]?.attrs.href).toBe("#/practice");
     const nav = named(top, "nav")[0] as Tag;
-    expect(named(nav, "a").map(words)).toEqual(["Practice", "Songs"]);
+    expect(named(nav, "a").map(words)).toEqual(["Practice", "Songs", "Progress"]);
     expect(named(nav, "a").filter((a) => a.attrs["aria-current"] === "page").map(words)).toEqual(["Practice"]);
   });
 

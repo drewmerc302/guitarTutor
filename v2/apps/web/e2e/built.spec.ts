@@ -69,7 +69,7 @@ test("imports, plays, saves a copy and shows every screen with nothing refused",
   await expect(page.getByRole("button", { name: "Pause", exact: true })).toBeVisible();
   await expect(page.locator('[data-marker][data-kind="active"]').first()).toBeAttached();
   await expect.poll(() => samples.length).toBeGreaterThan(0);
-  for (const screen of ["Practice", "Songs"]) {
+  for (const screen of ["Practice", "Songs", "Progress"]) {
     await page.getByRole("link", { name: screen, exact: true }).click();
     await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
   }
