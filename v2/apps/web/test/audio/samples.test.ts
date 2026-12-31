@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { DRUM_KIT_PIECE, KIT_PIECES, drumGain, nearestSampleMidi, type SampleManifest } from "../../src/audio/samples";
+import { DRUM_KIT_PIECE, KIT_PIECES, drumGain, drumTakes, nearestSampleMidi, type SampleManifest, type SampleSet } from "../../src/audio/samples";
 import { PLUCK_SAMPLE_MIDIS } from "../../src/audio/synth";
 
 const manifest = JSON.parse(
@@ -79,13 +79,28 @@ describe("the drum kit", () => {
     for (const piece of Object.values(DRUM_KIT_PIECE)) expect(KIT_PIECES).toContain(piece);
   });
 
-  it("has every kit piece in the manifest, with one or two takes each", () => {
+  it("has every kit piece in the manifest, with one to three hard takes each and softer ones of the three the engine plays", () => {
     for (const piece of KIT_PIECES) {
-      const takes = manifest.samples.filter((s) => s.kind === "drum" && s.piece === piece);
+      const takes = manifest.samples.filter((s) => s.kind === "drum" && s.piece === piece && s.layer === undefined);
       expect(takes.length, piece).toBeGreaterThanOrEqual(1);
-      expect(takes.length, piece).toBeLessThanOrEqual(2);
+      expect(takes.length, piece).toBeLessThanOrEqual(3);
     }
+    const layers = (piece: string) => manifest.samples.filter((s) => s.piece === piece && s.layer !== undefined).map((s) => s.layer);
+    expect(layers("kick")).toEqual(["medium", "medium"]);
+    for (const piece of ["snare", "hat-closed"]) expect(layers(piece)).toEqual(["medium", "medium", "soft", "soft", "soft"]);
     expect([...KIT_PIECES].sort()).toEqual(["crash", "hat-closed", "hat-open", "kick", "ride", "snare", "tom-high", "tom-low"]);
+  });
+
+  it("goes round the takes that were hit as hard, and round the hard ones where there are no others", () => {
+    const [hard, medium, soft] = [[{}], [{}], [{}]] as unknown as [AudioBuffer[], AudioBuffer[], AudioBuffer[]];
+    const set = { kit: { snare: hard, kick: hard, crash: hard }, kitLayers: { snare: { medium, soft }, kick: { medium } } } as unknown as SampleSet;
+    expect(drumTakes(set, "snare", 0.93)).toEqual({ layer: "loud", takes: hard });
+    expect(drumTakes(set, "snare", 0.7).takes).toBe(medium);
+    expect(drumTakes(set, "snare", 0.25).takes).toBe(soft);
+    expect(drumTakes(set, "kick", 0.2).takes).toBe(medium);
+    expect(drumTakes(set, "crash", 0.2).takes).toBe(hard);
+    expect(drumTakes({ ...set, kitLayers: undefined } as unknown as SampleSet, "snare", 0.25).takes).toBe(hard);
+    expect(drumTakes(set, "ride", 1).takes).toEqual([]);
   });
 
   it("scales a hit's gain by its velocity, clamped to 0 to 1", () => {

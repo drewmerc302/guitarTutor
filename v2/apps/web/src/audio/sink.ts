@@ -21,7 +21,7 @@ import type {
   GuitarAudioEvent,
   PitchAutomation,
 } from "@gt/contracts";
-import { DRUM_KIT_PIECE, GM_KIT, drumGain, nearestSampleMidi, type KitPiece, type PitchedSample, type SampleSet } from "./samples";
+import { DRUM_KIT_PIECE, GM_KIT, drumGain, drumTakes, nearestSampleMidi, type PitchedSample, type SampleSet } from "./samples";
 import { createGuitarBus } from "./amp";
 import { midiToHz } from "./synth";
 
@@ -304,7 +304,7 @@ export function createSink(ctx: BaseAudioContext, buffers: SampleSet, opts: Sink
   const onString = new Map<number, Voice>();
   let cosine: PeriodicWave | undefined;
   /** Hits so far per kit piece, to alternate between its takes. */
-  const hits = new Map<KitPiece, number>();
+  const hits = new Map<string, number>();
   /** Notes so far from each list of takes, to go round them. */
   const turns = new WeakMap<AudioBuffer[], number>();
   // The guitar and its comping have a way of their own to the master, with or without the amp.
@@ -599,27 +599,31 @@ export function createSink(ctx: BaseAudioContext, buffers: SampleSet, opts: Sink
     oneShot(e.level === "accent" ? clicks.accent : clicks.normal, at, e.velocity);
   };
 
+  /** Whether a hit is one of a song's drum track. The band of a progression names a key too, for the pieces it seldom plays. */
+  const ofSong = (e: DrumAudioEvent): boolean => e.key !== undefined && to !== levels;
+
   const drum = (e: DrumAudioEvent, at: number): void => {
     const nearest = e.key === undefined ? ([DRUM_KIT_PIECE[e.piece], 1] as const) : GM_KIT.get(e.key);
     if (nearest === undefined) return;
     const [wanted, level] = nearest;
     // The made kit has only the pieces the engine plays.
     const piece = set.kit[wanted] === undefined ? DRUM_KIT_PIECE[e.piece] : wanted;
-    const takes = set.kit[piece];
-    if (takes === undefined || takes.length === 0) return;
-    const n = hits.get(piece) ?? 0;
-    hits.set(piece, n + 1);
+    const gain = drumGain(e.velocity) * level;
+    const { layer, takes } = drumTakes(set, piece, gain);
+    if (takes.length === 0) return;
+    const n = hits.get(`${piece} ${layer}`) ?? 0;
+    hits.set(`${piece} ${layer}`, n + 1);
     if (wanted === "hat-closed" && openHat !== undefined && openHat.start < at) {
       silence(openHat, at);
       openHat = undefined;
     }
-    const hit = oneShot(takes[n % takes.length] as AudioBuffer, at, drumGain(e.velocity) * level, e.key === undefined ? to.drums : others);
+    const hit = oneShot(takes[n % takes.length] as AudioBuffer, at, gain, ofSong(e) ? others : to.drums);
     if (piece === "hat-open") openHat = hit;
   };
 
   /** Schedules one validated event. */
   const play = (e: AudioEvent, origin: number, now: number, options: ScheduleOptions): void => {
-    if (!othersHeard && ((e.voice === "guitar" && e.band !== undefined) || (e.voice === "drum" && e.key !== undefined))) return;
+    if (!othersHeard && ((e.voice === "guitar" && e.band !== undefined) || (e.voice === "drum" && ofSong(e)))) return;
     const at = e.voice === "guitar" ? guitarStart(e, origin, options) : origin + e.time;
     // Started long ago: playing it now would re-attack from offset 0 with its pitch curve out of phase.
     if (!Number.isFinite(at) || at < now - MAX_LATE_SECONDS) return;

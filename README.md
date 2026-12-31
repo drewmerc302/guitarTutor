@@ -103,7 +103,7 @@ The tuner is on each of these pages and on the metronome. It plays the tone of a
 ### Progressions
 
 - Common progressions to pick from by their steps (I-IV-V and so on), or your own: choose a key, press its chords to add them or drag them where you want them, move the boxes about, and set how many bars each one lasts.
-- A band to play with: pick a beat, then turn the drums, the bass and the guitar on or off, each with its own level. Turn the guitar off to play that part yourself.
+- A band to play with: pick a beat, then turn the drums, the bass and the guitar on or off, each with its own level. The drummer fills at the end of the round, and the bass leads into the next chord. Turn the guitar off to play that part yourself.
 - The chord to play now is yellow and the next one is framed, with the strumming arrows and the neck under them. Press any box to start from there.
 - Play the chords full or as triads on three strings, low, in the middle or high on the neck.
 

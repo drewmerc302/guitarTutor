@@ -69,6 +69,7 @@ export function drumEvents(sources: AudioSources, range: TimeRange): DrumAudioEv
         duration: DRUM_SECONDS,
         velocity: clamp01(h.velocity),
         piece: h.piece,
+        ...(h.key === undefined ? {} : { key: h.key }),
       })),
     span,
     range.t0,

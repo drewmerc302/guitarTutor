@@ -32,12 +32,15 @@ describe("the beats of a pattern", () => {
       for (const g of beatsFor(p)) {
         const band = { ...FULL, beat: g.id };
         const strum = patternOf(p, swingWith(band, p));
-        const plan = bandPlan(band, p, [{ chord, bars: 1 }], strum, instrument);
-        const strums = slotTicks(strum);
+        // Eight bars, so that it has ghost notes, a small fill's bars and the big one.
+        const plan = bandPlan(band, p, [{ chord, bars: 8 }], strum, instrument);
+        const beats = p.meter[1] === 8 ? p.meter[0] / 3 : p.meter[0];
+        const bar = beats * (p.meter[1] === 8 ? 1440 : 960);
+        const strums = Array.from({ length: 9 }, (_, b) => slotTicks({ ...strum, bars: strum.bars.slice(0, 1) }).map((t) => b * bar + t)).flat();
         for (const hit of plan?.drums ?? []) {
           const near = Math.min(...strums.map((t) => Math.abs(t - hit.tick)));
-          // On a strum, or a sixteenth of a straight beat away from the nearest: never a stumble in between.
-          expect(near === 0 || near >= 160, `${p.name} with ${g.name}: ${String(near)} ticks apart`).toBe(true);
+          // On a strum, give or take a hand's 11 ticks, or a sixteenth of a straight beat away from the nearest: never a stumble in between.
+          expect(near <= 11 || near >= 149, `${p.name} with ${g.name}: ${String(near)} ticks apart`).toBe(true);
         }
         expect(plan?.drums.length, p.name).toBeGreaterThan(0);
         expect(plan?.comping).toEqual([]);

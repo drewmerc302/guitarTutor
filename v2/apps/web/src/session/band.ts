@@ -65,14 +65,14 @@ export function swingWith(band: Band, pattern: StrumPreset): number | undefined 
   return bandPlays(band) && pattern.slotsPerBeat === 2 && !compound(pattern.meter) ? beatFor(band, pattern)?.swing : undefined;
 }
 
-/** What the drums and the bass play under the chords. The guitar is not in it: it is the strumming itself. */
-export function bandPlan(band: Band, preset: StrumPreset, chords: readonly { chord: ChordSymbol; bars: number }[], strum: StrumPattern, instrument: Instrument): BackingPlan | undefined {
+/** What the drums and the bass play under the chords, which begin with bar `firstBar` of their round. The guitar is not in it: it is the strumming itself. */
+export function bandPlan(band: Band, preset: StrumPreset, chords: readonly { chord: ChordSymbol; bars: number }[], strum: StrumPattern, instrument: Instrument, firstBar = 0): BackingPlan | undefined {
   const beat = beatFor(band, preset);
   if (!bandPlays(band) || beat === undefined) return undefined;
   const { meter } = beat;
   const beats = compound(meter) ? meter[0] / 3 : meter[0];
   const silent = { frets: instrument.tuning.map(() => null), fingers: instrument.tuning.map(() => null), barres: [], baseFret: 1, toneRoles: [], omitted: [], source: "generated" as const, difficulty: 0 };
-  const r = backing({ meter, chords: chords.map((c) => ({ chord: c.chord, beats: c.bars * beats })) }, beat, { strum, voicings: chords.map(() => silent), instrument, seed: 0 });
+  const r = backing({ meter, chords: chords.map((c) => ({ chord: c.chord, beats: c.bars * beats })) }, beat, { strum, voicings: chords.map(() => silent), instrument, seed: 0, played: { firstBar } });
   return r.ok ? { ...r.value, comping: [] } : undefined;
 }
 

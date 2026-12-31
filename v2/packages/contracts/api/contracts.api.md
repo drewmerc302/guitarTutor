@@ -149,6 +149,9 @@ export interface BackingOptions {
     // (undocumented)
     instrument: Instrument;
     passes?: number;
+    played?: {
+        firstBar: number;
+    };
     seed: number;
     strum: StrumPattern;
     voicings: Voicing[];
@@ -640,6 +643,7 @@ export interface DrumAudioEvent extends AudioEventBase {
 
 // @public
 export interface DrumHit {
+    key?: MidiNote;
     // (undocumented)
     piece: DrumPiece;
     // (undocumented)

@@ -16,7 +16,7 @@
  * attack (with a 2 ms fade-in), ended where it falls 60 dB under its peak or
  * at the instrument's length cap, faded out, and level-matched within its
  * instrument. Drums keep one velocity layer, the loudest but one, and one or
- * two takes per piece.
+ * two takes per piece; the kick, snare and closed hat also softer ones.
  */
 
 import { execFileSync } from "node:child_process";
@@ -292,12 +292,13 @@ function thin(roots: number[], step: number): number[] {
  * length cap. The kick, snare and closed hat the backing plays are cut to
  * about half a second (silent by 0.55 s, as the synthesized drums were by
  * 0.45 s), so a hit does not smear into the next one; the room tail of the
- * recording beyond that is 30 dB or more down.
+ * recording beyond that is 30 dB or more down. `more` names further
+ * recordings of the piece by their number, which grows with how hard the hit was.
  */
-const KIT: readonly { piece: KitPiece; section: string; takes: number; cap: number }[] = [
-  { piece: "kick", section: "Kick drum left", takes: 2, cap: 0.55 },
-  { piece: "snare", section: "Snare 1", takes: 2, cap: 0.55 },
-  { piece: "hat-closed", section: "Hi-hat closed", takes: 2, cap: 0.5 },
+const KIT: readonly { piece: KitPiece; section: string; takes: number; cap: number; more?: readonly { layer?: "medium" | "soft"; numbers: readonly number[] }[] }[] = [
+  { piece: "kick", section: "Kick drum left", takes: 2, cap: 0.55, more: [{ numbers: [23] }, { layer: "medium", numbers: [17, 19] }] },
+  { piece: "snare", section: "Snare 1", takes: 2, cap: 0.55, more: [{ numbers: [55] }, { layer: "medium", numbers: [42, 45] }, { layer: "soft", numbers: [30, 33, 36] }] },
+  { piece: "hat-closed", section: "Hi-hat closed", takes: 2, cap: 0.5, more: [{ numbers: [28] }, { layer: "medium", numbers: [20, 22] }, { layer: "soft", numbers: [12, 14, 16] }] },
   { piece: "hat-open", section: "Hi-hat open", takes: 1, cap: 1.5 },
   { piece: "ride", section: "Ride right", takes: 1, cap: 3 },
   { piece: "crash", section: "Crash left", takes: 1, cap: 3.5 },
@@ -308,7 +309,8 @@ const KIT: readonly { piece: KitPiece; section: string; takes: number; cap: numb
 /**
  * The kit: per piece, the velocity layer second from the top (the group
  * with the second-highest `lovel` of its section) and its first takes. The
- * takes of a piece get equal peaks; the pieces keep the balance they were
+ * takes of a piece get equal peaks, those of its softer layers too (the
+ * velocity of a hit makes its loudness); the pieces keep the balance they were
  * recorded with, the loudest at {@link PEAK}.
  */
 function kit(): { takes: Take[]; layers: string[] } {
@@ -331,6 +333,20 @@ function kit(): { takes: Take[]; layers: string[] } {
     }));
     pieceLevel.set(k.piece, mineTakes.reduce((s, t) => s + peakOf(t.pcm), 0) / mineTakes.length);
     takes.push(...mineTakes);
+    let hard = files.length;
+    for (const { layer: soft, numbers } of k.more ?? []) {
+      numbers.forEach((n, i) => {
+        const source = mine.map((r) => r.op.sample as string).find((f) => f.includes(`/${String(n)}-`));
+        if (source === undefined || files.includes(source)) throw new Error(`no further ${k.piece} number ${String(n)}`);
+        const name = soft === undefined ? String(++hard) : `${soft}-${String(i + 1)}`;
+        takes.push({
+          entry: { file: `drum-${k.piece}-${name}.wav`, kind: "drum", piece: k.piece, ...(soft === undefined ? {} : { layer: soft }) },
+          pcm: trim(decode(join(dir, source)), k.cap),
+          source,
+        });
+      });
+      layers.push(`${k.piece}: ${soft ?? "hard"}, also numbers ${numbers.join(", ")}`);
+    }
   }
   level(takes, (t) => (pieceLevel.get(t.entry.piece as KitPiece) as number) / peakOf(t.pcm), true);
   return { takes, layers };

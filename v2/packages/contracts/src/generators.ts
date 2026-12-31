@@ -437,6 +437,14 @@ export interface BackingOptions {
   seed: number;
   /** Times to play the progression (default 1). */
   passes?: number;
+  /**
+   * Play the drums and the bass as a band would: hits of different strength,
+   * ghost notes and fills, fifths and steps in the bass, and the small
+   * unevenness of a hand, which `seed` sets. `firstBar` is the bar of the
+   * progression the plan starts with (0 is its first), so that a fill comes at
+   * its end wherever it is entered. Left out, the groove is played as written.
+   */
+  played?: { firstBar: number };
 }
 
 /**
@@ -448,6 +456,8 @@ export interface DrumHit {
   piece: DrumPiece;
   /** 0 to 1. */
   velocity: number;
+  /** General MIDI key of a hit on another piece of the kit (a tom, the crash, the open hat); `piece` is then the nearest of the three. */
+  key?: MidiNote;
 }
 
 /**

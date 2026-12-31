@@ -103,7 +103,7 @@ export interface ClickAudioEvent extends AudioEventBase {
 export interface DrumAudioEvent extends AudioEventBase {
   voice: "drum";
   piece: DrumPiece;
-  /** Present for a hit of a file's drum track: its General MIDI key, which says more than `piece`, the nearest of the three. */
+  /** Present for a hit of a file's drum track, and for one of a backing on another piece of the kit: its General MIDI key, which says more than `piece`, the nearest of the three. */
   key?: MidiNote;
 }
 

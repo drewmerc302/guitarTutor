@@ -52,6 +52,19 @@ const manifestWith = (guitarMidi: number): SampleManifest =>
   manifestOf(base.map((s, i) => (i === 0 ? { ...s, midi: guitarMidi } : s)));
 
 describe("loadSampleSet", () => {
+  it("keeps the softer takes of a drum apart, the first hard one going round with the medium ones", async () => {
+    const softer: SampleEntry[] = [
+      { file: "drum-snare-medium-1.wav", kind: "drum", piece: "snare", layer: "medium" },
+      { file: "drum-snare-soft-1.wav", kind: "drum", piece: "snare", layer: "soft" },
+    ];
+    const set = await loadSampleSet(fakeContext(), { baseUrl: "/samples/", fetch: serve(manifestOf([...base, ...softer])) });
+    expect(set.kit.snare).toHaveLength(1);
+    expect(set.kitLayers?.snare?.medium).toHaveLength(2);
+    expect(set.kitLayers?.snare?.medium?.[1]).toBe(set.kit.snare?.[0]);
+    expect(set.kitLayers?.snare?.soft).toHaveLength(1);
+    expect(set.kitLayers?.kick).toBeUndefined();
+  });
+
   it("decodes a well-formed manifest into the electric guitar, the bass, the kit and the clicks", async () => {
     const fetched: string[] = [];
     const set = await loadSampleSet(fakeContext(), { baseUrl: "/samples/", fetch: serve(manifestOf(base), fetched) });

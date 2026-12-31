@@ -138,7 +138,7 @@ export function licensesMarkdown(manifest: SampleManifest): string {
         : e.kind === "bass"
           ? "finger bass"
           : e.kind === "drum"
-            ? `drum: ${e.piece}`
+            ? `drum: ${e.piece}${e.layer === undefined ? "" : e.layer === "soft" ? ", hit softly" : ", hit less hard"}`
             : (SYNTH.find((s) => s.entry.file === e.file)?.sound ?? e.kind);
     const from = set === undefined ? "synthesized (MIT)" : (RECORDED_SETS.find((s) => s.id === set) as RecordedSet).title;
     return `| ${e.file} | ${what} | ${e.midi ?? ""} | ${from} |`;
@@ -156,7 +156,7 @@ export function licensesMarkdown(manifest: SampleManifest): string {
     "",
     `Drum samples: MuldjordKit by Lars Muldjord (recordings), FreePats version assembled by FreePats (${kit.url}),`,
     `licensed under CC BY 4.0 (${kit.licenseUrl}). The samples were trimmed and converted for this app:`,
-    "one velocity layer, mixed to mono, resampled, trimmed, faded and level-matched.",
+    "one to three velocity layers, mixed to mono, resampled, trimmed, faded and level-matched.",
     "",
     "## Recorded sets",
     "",
@@ -173,7 +173,8 @@ export function licensesMarkdown(manifest: SampleManifest): string {
     "Every recording is mixed to mono, resampled with ffmpeg, cut to start at its attack,",
     "capped in length with a fade to silence, and level-matched within its instrument;",
     "the electric guitar keeps two velocity layers, two or three takes of each, with the sharpest snap of the pick rounded off;",
-    "the drums keep one velocity layer (the loudest but one) and one or two takes per piece.",
+    "the drums keep the loudest velocity layer but one, in one or two takes per piece, and the kick, snare and closed hat",
+    "a third take of it and two or three takes each of softer layers.",
     "The synthesized files are deterministic and byte-identical on every run with the",
     "repository's pinned Node and V8 (the synthesis uses Math.* functions, whose last-ulp",
     "results the language leaves to the engine).",

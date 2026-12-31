@@ -21,6 +21,7 @@ import type {
 } from "@gt/contracts";
 import { pc } from "@gt/theory";
 import { barTicks, hand, slotSpans, slotsPerBar } from "../strum/pattern.js";
+import { playedBass, playedDrums, type Played } from "./played.js";
 
 /**
  * Most bars a backing plan covers. A longer request (a long progression, or
@@ -164,8 +165,12 @@ function patternFits(p: StrumPattern): boolean {
  *   E1 (MIDI 28) up to Eb2 (MIDI 39), struck on each kick hit and at every
  *   chord change even where the groove has no kick (a kick on a change is one
  *   note); held until the next strike, the chord end or the bar end (BK-2, BK-3).
- * - Seed: accepted for the v1.x variation work; v1 output does not depend on
- *   it, so equal inputs always give equal plans (BK-4).
+ * - Played: with `opts.played` the drums and the bass are those of a band
+ *   (played.ts): the groove with soft hits between the beats, ghost notes, an
+ *   open hat and fills, roots with fifths and steps into the next chord, and
+ *   times up to 11 ticks late. The comping is as without it.
+ * - Seed: sets the unevenness of a played plan and nothing else. Equal inputs
+ *   always give equal plans (BK-4).
  *
  * Failures: `empty-progression`; `meter-mismatch` when the groove, the
  * comping pattern or the progression disagree on the meter, or a groove grid
@@ -333,6 +338,26 @@ export function backing(
     }
   }
   comping.sort((a, b) => a.tick - b.tick);
+
+  if (opts.played !== undefined) {
+    const { firstBar } = opts.played;
+    const played: Played = {
+      groove,
+      compound: isCompound(meter),
+      bars,
+      barTicks: bt,
+      beatTicks,
+      steps: drumSpans.map((s) => s.offset),
+      sixteenthSwing: strum.slotsPerBeat === 4 ? strum.swing : 50,
+      form: { bars: passBars, first: Number.isInteger(firstBar) && firstBar > 0 ? firstBar % passBars : 0 },
+      spans: segments.flatMap(({ index, start, end }) => {
+        const chord = chords[index]?.chord;
+        return chord === undefined ? [] : [{ chord, start, end }];
+      }),
+      seed: opts.seed,
+    };
+    return { ok: true, value: { ppq: 960, meter: [meter[0], meter[1]], bars, drums: playedDrums(played), comping, bass: playedBass(played) } };
+  }
 
   // Bass strikes: every kick, plus every chord change (J24). A kick on a change is one note.
   const strikes = new Map<number, DrumStep>();

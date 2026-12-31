@@ -748,7 +748,7 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
     // The bars are counted on from here: from now when the round carries on, from its first bar when it is new.
     const withClick = clickNow();
     const { chords } = strumChords();
-    const backing = strumSong === null ? bandPlan(band, preset, roundFrom(chords, strumFrom), patternOf(preset), core.instrument()) : undefined;
+    const backing = strumSong === null ? bandPlan(band, preset, roundFrom(chords, strumFrom), patternOf(preset), core.instrument(), chords.slice(0, strumFrom).reduce((n, c) => n + c.bars, 0)) : undefined;
     const plan: SchedulePlan = {
       sources: {
         timeline,

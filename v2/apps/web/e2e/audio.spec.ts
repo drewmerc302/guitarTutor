@@ -277,6 +277,10 @@ test.describe("audio sink", { tag: "@slow" }, () => {
     expect(r.finite).toBe(true);
     expect(r.atFullScale, "samples at or over full scale").toBe(0);
     expect(r.peak).toBeLessThan(1);
+    // The band's toms and cymbals go with its drums, not with the other tracks of a song.
+    expect(r.fills).toBeGreaterThan(3);
+    expect(r.fillsOn).toBeGreaterThan(0.1);
+    expect(r.fillsOff).toBeLessThan(0.001);
   });
 
   test("hostile events: NaN, Infinity, velocity 5 and MIDI 1e9 in any numeric field neither throw nor abort the rest of the batch", async ({

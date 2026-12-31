@@ -10,7 +10,7 @@ dead-note burst are our own work, synthesized in this repository by
 
 Drum samples: MuldjordKit by Lars Muldjord (recordings), FreePats version assembled by FreePats (https://freepats.zenvoid.org/Percussion/acoustic-drum-kit.html),
 licensed under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). The samples were trimmed and converted for this app:
-one velocity layer, mixed to mono, resampled, trimmed, faded and level-matched.
+one to three velocity layers, mixed to mono, resampled, trimmed, faded and level-matched.
 
 ## Recorded sets
 
@@ -50,7 +50,8 @@ pnpm --dir v2 exec tsx apps/web/scripts/samples/convert.ts [sets-folder]
 Every recording is mixed to mono, resampled with ffmpeg, cut to start at its attack,
 capped in length with a fade to silence, and level-matched within its instrument;
 the electric guitar keeps two velocity layers, two or three takes of each, with the sharpest snap of the pick rounded off;
-the drums keep one velocity layer (the loudest but one) and one or two takes per piece.
+the drums keep the loudest velocity layer but one, in one or two takes per piece, and the kick, snare and closed hat
+a third take of it and two or three takes each of softer layers.
 The synthesized files are deterministic and byte-identical on every run with the
 repository's pinned Node and V8 (the synthesis uses Math.* functions, whose last-ulp
 results the language leaves to the engine).
@@ -170,10 +171,25 @@ Format: mono 16-bit PCM WAV at 32000 Hz. `manifest.json` lists the files for the
 | bass-39.wav | finger bass | 39 | Finger Bass YR |
 | drum-kick-1.wav | drum: kick |  | MuldjordKit (FreePats version) |
 | drum-kick-2.wav | drum: kick |  | MuldjordKit (FreePats version) |
+| drum-kick-3.wav | drum: kick |  | MuldjordKit (FreePats version) |
+| drum-kick-medium-1.wav | drum: kick, hit less hard |  | MuldjordKit (FreePats version) |
+| drum-kick-medium-2.wav | drum: kick, hit less hard |  | MuldjordKit (FreePats version) |
 | drum-snare-1.wav | drum: snare |  | MuldjordKit (FreePats version) |
 | drum-snare-2.wav | drum: snare |  | MuldjordKit (FreePats version) |
+| drum-snare-3.wav | drum: snare |  | MuldjordKit (FreePats version) |
+| drum-snare-medium-1.wav | drum: snare, hit less hard |  | MuldjordKit (FreePats version) |
+| drum-snare-medium-2.wav | drum: snare, hit less hard |  | MuldjordKit (FreePats version) |
+| drum-snare-soft-1.wav | drum: snare, hit softly |  | MuldjordKit (FreePats version) |
+| drum-snare-soft-2.wav | drum: snare, hit softly |  | MuldjordKit (FreePats version) |
+| drum-snare-soft-3.wav | drum: snare, hit softly |  | MuldjordKit (FreePats version) |
 | drum-hat-closed-1.wav | drum: hat-closed |  | MuldjordKit (FreePats version) |
 | drum-hat-closed-2.wav | drum: hat-closed |  | MuldjordKit (FreePats version) |
+| drum-hat-closed-3.wav | drum: hat-closed |  | MuldjordKit (FreePats version) |
+| drum-hat-closed-medium-1.wav | drum: hat-closed, hit less hard |  | MuldjordKit (FreePats version) |
+| drum-hat-closed-medium-2.wav | drum: hat-closed, hit less hard |  | MuldjordKit (FreePats version) |
+| drum-hat-closed-soft-1.wav | drum: hat-closed, hit softly |  | MuldjordKit (FreePats version) |
+| drum-hat-closed-soft-2.wav | drum: hat-closed, hit softly |  | MuldjordKit (FreePats version) |
+| drum-hat-closed-soft-3.wav | drum: hat-closed, hit softly |  | MuldjordKit (FreePats version) |
 | drum-hat-open-1.wav | drum: hat-open |  | MuldjordKit (FreePats version) |
 | drum-ride-1.wav | drum: ride |  | MuldjordKit (FreePats version) |
 | drum-crash-1.wav | drum: crash |  | MuldjordKit (FreePats version) |

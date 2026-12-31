@@ -732,6 +732,23 @@
       "piece": "kick"
     },
     {
+      "file": "drum-kick-3.wav",
+      "kind": "drum",
+      "piece": "kick"
+    },
+    {
+      "file": "drum-kick-medium-1.wav",
+      "kind": "drum",
+      "piece": "kick",
+      "layer": "medium"
+    },
+    {
+      "file": "drum-kick-medium-2.wav",
+      "kind": "drum",
+      "piece": "kick",
+      "layer": "medium"
+    },
+    {
       "file": "drum-snare-1.wav",
       "kind": "drum",
       "piece": "snare"
@@ -742,6 +759,41 @@
       "piece": "snare"
     },
     {
+      "file": "drum-snare-3.wav",
+      "kind": "drum",
+      "piece": "snare"
+    },
+    {
+      "file": "drum-snare-medium-1.wav",
+      "kind": "drum",
+      "piece": "snare",
+      "layer": "medium"
+    },
+    {
+      "file": "drum-snare-medium-2.wav",
+      "kind": "drum",
+      "piece": "snare",
+      "layer": "medium"
+    },
+    {
+      "file": "drum-snare-soft-1.wav",
+      "kind": "drum",
+      "piece": "snare",
+      "layer": "soft"
+    },
+    {
+      "file": "drum-snare-soft-2.wav",
+      "kind": "drum",
+      "piece": "snare",
+      "layer": "soft"
+    },
+    {
+      "file": "drum-snare-soft-3.wav",
+      "kind": "drum",
+      "piece": "snare",
+      "layer": "soft"
+    },
+    {
       "file": "drum-hat-closed-1.wav",
       "kind": "drum",
       "piece": "hat-closed"
@@ -750,6 +802,41 @@
       "file": "drum-hat-closed-2.wav",
       "kind": "drum",
       "piece": "hat-closed"
+    },
+    {
+      "file": "drum-hat-closed-3.wav",
+      "kind": "drum",
+      "piece": "hat-closed"
+    },
+    {
+      "file": "drum-hat-closed-medium-1.wav",
+      "kind": "drum",
+      "piece": "hat-closed",
+      "layer": "medium"
+    },
+    {
+      "file": "drum-hat-closed-medium-2.wav",
+      "kind": "drum",
+      "piece": "hat-closed",
+      "layer": "medium"
+    },
+    {
+      "file": "drum-hat-closed-soft-1.wav",
+      "kind": "drum",
+      "piece": "hat-closed",
+      "layer": "soft"
+    },
+    {
+      "file": "drum-hat-closed-soft-2.wav",
+      "kind": "drum",
+      "piece": "hat-closed",
+      "layer": "soft"
+    },
+    {
+      "file": "drum-hat-closed-soft-3.wav",
+      "kind": "drum",
+      "piece": "hat-closed",
+      "layer": "soft"
     },
     {
       "file": "drum-hat-open-1.wav",

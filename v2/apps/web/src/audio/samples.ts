@@ -64,8 +64,8 @@ const REQUIRED_PIECES: readonly KitPiece[] = [...new Set(Object.values(DRUM_KIT_
 /** What a sample file holds. */
 export type SampleKind = "guitar" | "bass" | "drum" | "click-accent" | "click-normal" | "dead";
 
-/** How hard a string was picked. Both are leveled alike: they differ in tone, and the velocity makes the loudness. */
-export type SampleLayer = "loud" | "soft";
+/** How hard a string was picked or a drum hit (`medium` is for drums). All are leveled alike: they differ in tone, and the velocity makes the loudness. */
+export type SampleLayer = "loud" | "medium" | "soft";
 
 /** One entry of public/samples/manifest.json. */
 export interface SampleEntry {
@@ -76,7 +76,7 @@ export interface SampleEntry {
   midi?: number;
   /** Which guitar; present exactly for `guitar`. */
   sound?: GuitarSound;
-  /** How hard the string was picked, for a guitar recorded both ways (several takes of one note may be listed); absent is `loud`. */
+  /** How hard the string was picked or the drum hit, where it was recorded in more than one way (several takes may be listed); absent is `loud`. */
   layer?: SampleLayer;
   /** Which kit piece; present exactly for `drum` (several takes of one piece may be listed). */
   piece?: KitPiece;
@@ -109,6 +109,8 @@ export interface SampleSet {
   clicks: { accent: AudioBuffer; normal: AudioBuffer };
   /** Takes of each kit piece (at least one for each piece of {@link DRUM_KIT_PIECE}); a missing piece is absent. */
   kit: Partial<Record<KitPiece, AudioBuffer[]>>;
+  /** Takes of the pieces that were also recorded hit less hard; those of `kit` are the hard ones. */
+  kitLayers?: Partial<Record<KitPiece, Partial<Record<Exclude<SampleLayer, "loud">, AudioBuffer[]>>>>;
   /** The dead-note noise burst. */
   dead: AudioBuffer;
   /** `samples` when decoded from the files, `synth` for the runtime fallback. */
@@ -151,11 +153,22 @@ export function nearestSampleMidi(midi: number, available: readonly number[]): {
 
 /**
  * Gain of a drum hit at `velocity`: the velocity itself, clamped to 0 to 1
- * (0 for a non-number). The recorded takes are one strong velocity layer, so
- * softer hits are the same take played quieter.
+ * (0 for a non-number). All takes of a piece are leveled alike, so this alone
+ * makes the loudness; {@link drumTakes} picks the tone that goes with it.
  */
 export function drumGain(velocity: number): number {
   return Number.isFinite(velocity) ? Math.min(1, Math.max(0, velocity)) : 0;
+}
+
+/** Up to which gain a hit of a piece sounds soft, and up to which medium: halfway between how loud the recordings of the layers were. */
+const LAYER_TOPS: Partial<Record<KitPiece, readonly [soft: number, medium: number]>> = { kick: [0, 0.9], snare: [0.55, 0.85], "hat-closed": [0.45, 0.85] };
+
+/** The takes a hit of a piece at `gain` goes round, and the name of their layer: those hit as hard, else the hard ones. */
+export function drumTakes(set: SampleSet, piece: KitPiece, gain: number): { layer: SampleLayer; takes: readonly AudioBuffer[] } {
+  const [soft, medium] = LAYER_TOPS[piece] ?? [0, 0];
+  const layer = gain <= soft ? "soft" : gain <= medium ? "medium" : "loud";
+  const takes = layer === "loud" ? undefined : set.kitLayers?.[piece]?.[layer];
+  return takes === undefined || takes.length === 0 ? { layer: "loud", takes: set.kit[piece] ?? [] } : { layer, takes };
 }
 
 function toBuffer(ctx: BaseAudioContext, data: Float32Array<ArrayBuffer>, sampleRate: number): AudioBuffer {
@@ -263,7 +276,8 @@ function checkManifest(value: unknown): SampleManifest {
       throw new Error(`${e.kind} sample ${e.file} has no whole MIDI note from 0 to ${MIDI_MAX}`);
     }
     if (e.kind === "guitar" && !GUITAR_SOUNDS.includes(e.sound as GuitarSound)) throw new Error(`guitar sample ${e.file} has no known sound`);
-    if (e.layer !== undefined && !(e.kind === "guitar" && (e.layer === "loud" || e.layer === "soft"))) throw new Error(`sample ${e.file} has no known layer`);
+    const layers: readonly unknown[] = e.kind === "guitar" ? ["loud", "soft"] : e.kind === "drum" ? ["medium", "soft"] : [];
+    if (e.layer !== undefined && !layers.includes(e.layer)) throw new Error(`sample ${e.file} has no known layer`);
     if (e.kind === "drum" && !KIT_PIECES.includes(e.piece as KitPiece)) throw new Error(`drum sample ${e.file} has no known kit piece`);
   }
   return m as SampleManifest;
@@ -305,12 +319,12 @@ export async function loadSampleSet(ctx: BaseAudioContext, opts: LoadOptions = {
       return hit.buffer;
     };
     const pitched = (kind: "guitar" | "bass"): PitchedSample[] => {
-      const takes = new Map<number, Record<SampleLayer, AudioBuffer[]>>();
+      const takes = new Map<number, Record<"loud" | "soft", AudioBuffer[]>>();
       for (const { entry, buffer } of decoded) {
         if (entry.kind !== kind) continue;
         const midi = entry.midi as number;
         const at = takes.get(midi) ?? { loud: [], soft: [] };
-        at[entry.layer ?? "loud"].push(buffer);
+        at[entry.layer === "soft" ? "soft" : "loud"].push(buffer);
         takes.set(midi, at);
       }
       const list = [...takes]
@@ -323,13 +337,25 @@ export async function loadSampleSet(ctx: BaseAudioContext, opts: LoadOptions = {
       return list;
     };
     const kit: Partial<Record<KitPiece, AudioBuffer[]>> = {};
-    for (const d of decoded) if (d.entry.kind === "drum") (kit[d.entry.piece as KitPiece] ??= []).push(d.buffer);
+    const kitLayers: NonNullable<SampleSet["kitLayers"]> = {};
+    for (const { entry, buffer } of decoded) {
+      if (entry.kind !== "drum") continue;
+      const piece = entry.piece as KitPiece;
+      if (entry.layer === "medium" || entry.layer === "soft") ((kitLayers[piece] ??= {})[entry.layer] ??= []).push(buffer);
+      else (kit[piece] ??= []).push(buffer);
+    }
+    // The first hard take is the least hard of them: it goes round with the medium ones too.
+    for (const piece of KIT_PIECES) {
+      const first = kit[piece]?.[0];
+      if (first !== undefined) kitLayers[piece]?.medium?.push(first);
+    }
     for (const piece of REQUIRED_PIECES) if (kit[piece] === undefined) throw new Error(`no ${piece} drum sample`);
     return {
       guitar: pitched("guitar"),
       bass: pitched("bass"),
       clicks: { accent: one("click-accent"), normal: one("click-normal") },
       kit,
+      kitLayers,
       dead: one("dead"),
       source: "samples",
       guitarSound: sound,

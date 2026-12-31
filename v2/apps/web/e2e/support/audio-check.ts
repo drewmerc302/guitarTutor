@@ -110,6 +110,8 @@ function sampleSet(failLoading: boolean): Promise<SampleSet> {
 interface RenderOptions {
   failLoading?: boolean;
   strumOf?: (id: FretEventId) => FretEvent["strum"];
+  /** The events are those of a band, which has these levels, and the other tracks of a song are off. */
+  mix?: Parameters<Sink["setMix"]>[0];
 }
 
 /** Renders `events` with the event at playback time `t` landing at `origin + t` seconds of the render. */
@@ -122,7 +124,11 @@ async function render(
   const set = await sampleSet(opts.failLoading === true);
   const ctx = new OfflineAudioContext({ numberOfChannels: 1, length: Math.ceil(seconds * SR), sampleRate: SR });
   const sink = createSink(ctx, set, { gain: 1 });
-  sink.schedule(events, origin, opts.strumOf === undefined ? {} : { strumOf: opts.strumOf });
+  if (opts.mix !== undefined) {
+    sink.setMix(opts.mix);
+    sink.setBalance({ mine: 1, others: 0 });
+  }
+  sink.schedule(events, origin, { ...(opts.strumOf === undefined ? {} : { strumOf: opts.strumOf }), ...(opts.mix === undefined ? {} : { mix: true }) });
   const buffer = await ctx.startRendering();
   return { pcm: buffer.getChannelData(0), source: set.source };
 }
@@ -1380,6 +1386,7 @@ export async function denseReport() {
       voicings: voiced.voicings,
       instrument,
       seed: 1,
+      played: { firstBar: 0 },
     }),
     "backing",
   );
@@ -1389,7 +1396,14 @@ export async function denseReport() {
   const lead = guitarEvents(fixture("blues-12bar-bm").timeline, { t0: 0, t1: seconds });
   const events = [...groove, ...lead].sort((a, b) => a.time - b.time);
   const voices = new Set(events.map((e) => e.voice));
-  const { pcm, source } = await render(events, LEAD, LEAD + seconds + 2);
+  const { pcm, source } = await render(events, LEAD, LEAD + seconds + 2, { mix: { drums: 1, bass: 1, guitar: 1 } });
+  // The toms, the open hat and the crash of the band alone, with its drums on and off.
+  const fills = groove.filter((e) => e.voice === "drum" && e.key !== undefined);
+  const heard = async (drums: number): Promise<number> => {
+    const r = await render(fills, LEAD, LEAD + seconds + 2, { mix: { drums, bass: 1, guitar: 1 } });
+    return r.pcm.reduce((m, v) => Math.max(m, Math.abs(v)), 0);
+  };
+  const [fillsOn, fillsOff] = [await heard(1), await heard(0)];
   let peak = 0;
   let atFullScale = 0;
   let finite = true;
@@ -1399,7 +1413,7 @@ export async function denseReport() {
     peak = Math.max(peak, a);
     if (a >= 1) atFullScale++;
   }
-  return { source, events: events.length, voices: [...voices].sort(), seconds, peak, peakDb: 20 * Math.log10(peak), atFullScale, finite };
+  return { source, events: events.length, voices: [...voices].sort(), seconds, peak, peakDb: 20 * Math.log10(peak), atFullScale, finite, fills: fills.length, fillsOn, fillsOff };
 }
 
 /** One note played four times a second apart, dry and through the amp: how far each time is from the first (0 is the same sound), and what is left just after the note has ended. */
