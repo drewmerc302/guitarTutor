@@ -76,6 +76,7 @@ import type {
   MetronomeConfig,
   ResolvedLensTrack,
   SeekTarget,
+  SongBand,
   Timeline,
   TransportAction,
   TransportPosition,
@@ -141,6 +142,8 @@ export interface RuntimePiece {
   resolved: ResolvedLensTrack;
   /** What plays along with it, and how loud each part is. */
   band?: { readonly backing: BackingPlan; readonly mix: Mix };
+  /** The other tracks of the song, which play along with it; a step in step mode sounds without them. */
+  others?: SongBand;
 }
 
 /** User settings the runtime owns (the loop, speed and mode also live in the transport state). */
@@ -350,7 +353,7 @@ function metronome(bpm: number, countInBars: number): MetronomeConfig {
  */
 export function createRuntime(deps: RuntimeDeps, piece?: RuntimePiece, init: Partial<RuntimeOptions> = {}): Runtime {
   const loaded = piece ?? blankPiece();
-  const { timeline, band } = loaded;
+  const { timeline, band, others } = loaded;
   let { track, resolved } = loaded;
   const { clock, sink } = deps;
   const tempo = timeline.tempo;
@@ -428,7 +431,7 @@ export function createRuntime(deps: RuntimeDeps, piece?: RuntimePiece, init: Par
     const from = ticksToSeconds(tempo, s.anchor.tick) / s.speed;
     const bars = countInBarsOf(s);
     const origin = s.anchor.audioTime - from;
-    const sources: AudioSources = { timeline, speed: s.speed, ...(band === undefined ? {} : { backing: band.backing }) };
+    const sources: AudioSources = { timeline, speed: s.speed, ...(band === undefined ? {} : { backing: band.backing }), ...(others === undefined ? {} : { band: others }) };
     const loop = effectiveLoop(s);
     if (loop !== undefined) sources.loop = loop;
     if (clicks || bars > 0) sources.metronome = metronome(120, bars);
@@ -440,6 +443,7 @@ export function createRuntime(deps: RuntimeDeps, piece?: RuntimePiece, init: Par
       from,
       strumOf,
       ...(band === undefined ? {} : { mix: band.mix }),
+      ...(others === undefined ? {} : { balance: true }),
       ...(countIn === undefined ? {} : { before: countIn.clicks.map((e) => ({ ...e, time: e.time - origin })) }),
       ...(filter === undefined ? {} : { filter }),
     };

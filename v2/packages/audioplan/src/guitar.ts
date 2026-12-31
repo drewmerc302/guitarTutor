@@ -1,4 +1,4 @@
-import type { EventFlags, FretEvent, GuitarAudioEvent, LoopRange, Seconds, TimeRange, Timeline } from "@gt/contracts";
+import type { BandNote, BandPlace, EventFlags, GuitarAudioEvent, LoopRange, Seconds, TempoMap, TimeRange, Timeline } from "@gt/contracts";
 import { automationOf, clipAutomation } from "./automation.js";
 import { DEAD_MAX_SECONDS, STACCATO_FRACTION } from "./constants.js";
 import { loopSpan, planLooped } from "./loop.js";
@@ -39,8 +39,7 @@ export function velocityOf(flags: EventFlags): number {
 }
 
 /** One fret event as a guitar audio event at `speed`, on the unlooped clock. */
-function build(e: FretEvent, timeline: Timeline, speed: number): GuitarAudioEvent {
-  const tempo = timeline.tempo;
+function build(e: BandNote, tempo: TempoMap, speed: number): GuitarAudioEvent {
   const full = playSpan(tempo, e.tick, e.duration, speed);
   let duration = e.flags.staccato ? full * STACCATO_FRACTION : full;
   if (e.flags.dead) duration = Math.min(duration, DEAD_MAX_SECONDS);
@@ -90,16 +89,17 @@ function build(e: FretEvent, timeline: Timeline, speed: number): GuitarAudioEven
 export function guitarEvents(timeline: Timeline, range: TimeRange, opts: PlanOptions = {}): GuitarAudioEvent[] {
   const speed = clampSpeed(opts.speed ?? 1);
   const span = loopSpan(opts.loop, timeline.tempo, speed);
-  return planLooped((lo, hi) => guitarSource(timeline, speed, lo, hi), span, range.t0, range.t1);
+  return planLooped((lo, hi) => guitarSource(timeline.events, timeline.tempo, speed, lo, hi), span, range.t0, range.t1);
 }
 
-/** Events that start in `[lo, hi)` of the unlooped clock. */
-export function guitarSource(timeline: Timeline, speed: number, lo: Seconds, hi: Seconds): GuitarAudioEvent[] {
-  const events = timeline.events;
-  const key = (i: number): number => playSeconds(timeline.tempo, (events[i] as FretEvent).tick, speed);
+/** Those of `events` (sorted by tick) that start in `[lo, hi)` of the unlooped clock; `place` says where each comes from when that is the band. */
+export function guitarSource(events: readonly BandNote[], tempo: TempoMap, speed: number, lo: Seconds, hi: Seconds, place?: (e: BandNote) => BandPlace): GuitarAudioEvent[] {
+  const key = (i: number): number => playSeconds(tempo, (events[i] as BandNote).tick, speed);
   const out: GuitarAudioEvent[] = [];
   for (let i = lowerBound(events.length, key, lo); i < events.length && key(i) < hi; i++) {
-    out.push(build(events[i] as FretEvent, timeline, speed));
+    const e = events[i] as BandNote;
+    const made = build(e, tempo, speed);
+    out.push(place === undefined ? made : { ...made, band: place(e) });
   }
   return out;
 }

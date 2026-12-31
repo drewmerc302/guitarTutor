@@ -8,7 +8,7 @@
 import type { Key, Lens, LensTrack, PitchClass, ResolvedLensTrack, Result, Score, Timeline, Voicing } from "@gt/contracts";
 import { autoLens, lensTitle, resolveLens } from "@gt/lens";
 import { detectKey } from "@gt/theory";
-import { compile, handPositions, inferFingers } from "@gt/timeline";
+import { compile, handPositions, inferFingers, songBand } from "@gt/timeline";
 import { inHand } from "./fingers";
 import type { PreparedPiece } from "./host/protocol";
 
@@ -117,5 +117,7 @@ export function preparePiece(
       : options.lens === undefined
         ? followingLenses(timeline, key)
         : singleLens(timeline, options.lens, false);
-  return lenses.ok ? { ok: true, value: { timeline, ...lenses.value, key } } : lenses;
+  if (!lenses.ok) return lenses;
+  const others = songBand(score, trackId);
+  return { ok: true, value: { timeline, ...lenses.value, key, ...(others === undefined ? {} : { others }) } };
 }

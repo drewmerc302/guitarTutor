@@ -229,14 +229,38 @@ body:has(.shell) {
   margin-left: 0;
 }
 
+/* The balance of a song with its band, left of the volume. */
+.shell .shell-balance + .shell-volume {
+  margin-left: calc(4 * var(--op-space));
+}
+
+/* A bar with no room for both keeps the balance: the volume is in Settings too. */
+@container shell-top (max-width: 62rem) {
+  .shell .shell-balance + .shell-volume {
+    display: none;
+  }
+}
+
+@container shell-top (max-width: 40rem) {
+  .shell .shell-balance {
+    display: none;
+  }
+}
+
 /* A bar with no room for it in its one row. */
 @container shell-top (max-width: 48rem) {
-  .shell .shell-volume {
+  .shell .shell-volume:not(.shell-balance) {
     display: none;
   }
 
   .shell .shell-top > .shell-volume + .op-button {
     margin-left: auto;
+  }
+}
+
+@container shell-top (min-width: 40.01rem) {
+  .shell .shell-top > .shell-balance ~ .op-button {
+    margin-left: 0;
   }
 }
 

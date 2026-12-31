@@ -7,6 +7,7 @@
 
 import { createSink, loadSampleSet, synthClicks, synthSampleSet, unlockAudio, type Sink } from "../../audio";
 import { clickSound } from "../clickSound";
+import { balance, balanceGains } from "../balance";
 import { guitarFinish } from "../guitarFinish";
 import { volume, volumeGain } from "../volume";
 
@@ -33,6 +34,9 @@ export function getAudio(): AudioEngine {
   // In force before the first sound, and followed from then on.
   const sink = createSink(ctx, synthSampleSet(ctx), { gain: volumeGain(volume.get()) });
   volume.subscribe(() => sink.setGain(volumeGain(volume.get())));
+  const giveBalance = (): void => sink.setBalance(balanceGains(balance.get()));
+  giveBalance();
+  balance.subscribe(giveBalance);
   const giveClicks = (): void => sink.setClicks(synthClicks(ctx, clickSound.get()));
   giveClicks();
   clickSound.subscribe(giveClicks);

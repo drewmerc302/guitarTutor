@@ -130,6 +130,7 @@ export interface AudioEventBase {
 export interface AudioSources {
     // (undocumented)
     backing?: BackingPlan;
+    band?: SongBand;
     loop?: LoopRange;
     metronome?: MetronomeConfig;
     speed: number;
@@ -166,6 +167,34 @@ export interface BackingPlan {
     meter: TimeSignature;
     // (undocumented)
     ppq: Ppq;
+}
+
+// @public
+export interface BandHit {
+    // (undocumented)
+    accent: EventFlags["accent"];
+    // (undocumented)
+    ghost: boolean;
+    key: MidiNote;
+    tick: Tick;
+}
+
+// @public
+export type BandNote = Pick<FretEvent, "id" | "tick" | "duration" | "string" | "fret" | "midi" | "flags" | "pitch" | "vibrato" | "slide" | "strum">;
+
+// @public
+export interface BandPlace {
+    // (undocumented)
+    strum?: EventStrum;
+    track: number;
+    voice: "guitar" | "bass";
+}
+
+// @public
+export interface BandTrack {
+    notes: BandNote[];
+    // (undocumented)
+    voice: "guitar" | "bass";
 }
 
 // @public
@@ -602,6 +631,7 @@ export type DetectKeyInput = {
 
 // @public
 export interface DrumAudioEvent extends AudioEventBase {
+    key?: MidiNote;
     // (undocumented)
     piece: DrumPiece;
     // (undocumented)
@@ -888,6 +918,7 @@ export interface Groove {
 
 // @public
 export interface GuitarAudioEvent extends AudioEventBase {
+    band?: BandPlace;
     eventId: FretEventId;
     // (undocumented)
     harmonic: boolean;
@@ -2171,6 +2202,13 @@ export type SlideKind = "legato" | "shift" | "in" | "out";
 
 // @public
 export type SlotMute = "none" | "chuck" | "palm";
+
+// @public
+export interface SongBand {
+    drums: BandHit[];
+    // (undocumented)
+    tracks: BandTrack[];
+}
 
 // @public
 export type SourceInfo = {

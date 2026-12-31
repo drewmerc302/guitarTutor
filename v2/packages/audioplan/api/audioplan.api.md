@@ -6,6 +6,12 @@
 
 // Warning: (ae-forgotten-export) The symbol "AudioSources" needs to be exported by the entry point index.d.ts
 // Warning: (ae-forgotten-export) The symbol "TimeRange" needs to be exported by the entry point index.d.ts
+// Warning: (ae-forgotten-export) The symbol "GuitarAudioEvent" needs to be exported by the entry point index.d.ts
+// Warning: (ae-forgotten-export) The symbol "DrumAudioEvent" needs to be exported by the entry point index.d.ts
+//
+// @public
+export function bandEvents(sources: AudioSources, range: TimeRange): (GuitarAudioEvent | DrumAudioEvent)[];
+
 // Warning: (ae-forgotten-export) The symbol "BassAudioEvent" needs to be exported by the entry point index.d.ts
 //
 // @public
@@ -31,14 +37,12 @@ export function compingEvents(sources: AudioSources, range: TimeRange): CompingA
 // @public
 export const DEAD_MAX_SECONDS = 0.06;
 
-// Warning: (ae-forgotten-export) The symbol "DrumAudioEvent" needs to be exported by the entry point index.d.ts
 // Warning: (ae-unresolved-link) The @link reference could not be resolved: The package "@gt/audioplan" does not have an export "DRUM_SECONDS"
 //
 // @public
 export function drumEvents(sources: AudioSources, range: TimeRange): DrumAudioEvent[];
 
 // Warning: (ae-forgotten-export) The symbol "Timeline" needs to be exported by the entry point index.d.ts
-// Warning: (ae-forgotten-export) The symbol "GuitarAudioEvent" needs to be exported by the entry point index.d.ts
 // Warning: (ae-unresolved-link) The @link reference could not be resolved: The package "@gt/audioplan" does not have an export "planLooped"
 //
 // @public

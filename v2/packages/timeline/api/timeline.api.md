@@ -46,6 +46,11 @@ export function prevGroup(timeline: Pick<Timeline, "groups">, tick: Tick): numbe
 // @public
 export function secondsToTicks(map: TempoMap, seconds: Seconds): Tick;
 
+// Warning: (ae-forgotten-export) The symbol "SongBand" needs to be exported by the entry point index.d.ts
+//
+// @public
+export function songBand(score: Score, trackId: string): SongBand | undefined;
+
 // Warning: (ae-forgotten-export) The symbol "UnrollFailure" needs to be exported by the entry point index.d.ts
 //
 // @public

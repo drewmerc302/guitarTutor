@@ -3,7 +3,7 @@
  * Everything crosses by structured clone; the file bytes are transferred.
  */
 
-import type { BackingPlan, ImportFailure, ImportReport, Key, LensTrack, ResolvedLensTrack, Timeline } from "@gt/contracts";
+import type { BackingPlan, ImportFailure, ImportReport, Key, LensTrack, ResolvedLensTrack, SongBand, Timeline } from "@gt/contracts";
 import type { Mix } from "../../audio";
 
 /** One track made ready to play: what `createRuntime` takes, plus the key. */
@@ -14,6 +14,8 @@ export interface PreparedPiece {
   key: Key;
   /** What plays along with it, and how loud each part is: a progression that was saved with a band. */
   band?: { readonly backing: BackingPlan; readonly mix: Mix };
+  /** The other tracks of a song, which play along as the balance has it (balance.ts); absent when no other track has a note. */
+  others?: SongBand;
 }
 
 /** A request to the worker. `id` is echoed in the reply. */
@@ -160,6 +162,13 @@ export function pieceOf(v: unknown): PreparedPiece | undefined {
   if (!Array.isArray(instrument.tuning) || instrument.tuning.length === 0 || instrument.tuning.length > MAX_REPLY_STRINGS || !instrument.tuning.every(isNum)) return undefined;
   const tonic = v.key.tonic;
   if (!isObj(tonic) || !isStr(tonic.letter) || !isNum(tonic.accidental) || !isStr(v.key.mode)) return undefined;
+  const { others } = v;
+  // A band that makes no sense is left out: the track is then heard alone.
+  if (others !== undefined && !(isObj(others) && Array.isArray(others.drums) && Array.isArray(others.tracks) && others.tracks.every((t) => isObj(t) && Array.isArray(t.notes)))) {
+    const alone: Obj = { ...v };
+    delete alone.others;
+    return alone as unknown as PreparedPiece;
+  }
   return v as unknown as PreparedPiece;
 }
 

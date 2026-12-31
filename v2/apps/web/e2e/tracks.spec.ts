@@ -36,6 +36,28 @@ async function show(page: Page, id: string): Promise<void> {
   await expect(page.locator(".play")).toBeVisible();
 }
 
+test("a song with other tracks has the balance of my part and the band in the bar, kept over a reload; a song without has none", async ({ page }) => {
+  await openApp(page);
+  const alone = await addQuietly(page, ONE_AND_EMPTY);
+  const song = await addQuietly(page, MIXED_TRACKS);
+  const balance = page.getByRole("slider", { name: "My part or the band" });
+  const volume = page.getByRole("slider", { name: "Volume" });
+  await show(page, alone);
+  await expect(balance).toHaveCount(0);
+  const before = await volume.boundingBox();
+  await show(page, song);
+  await expect(balance).toHaveAttribute("aria-valuetext", "Even");
+  // It comes and moves nothing.
+  expect(await volume.boundingBox()).toEqual(before);
+  await balance.fill("100");
+  await expect(balance).toHaveAttribute("aria-valuetext", "Only the band");
+  await page.reload();
+  await expect(balance).toHaveValue("100");
+  // It is of the song on the screen: the Library has none.
+  await page.getByRole("link", { name: "Songs" }).click();
+  await expect(balance).toHaveCount(0);
+});
+
 test.describe("the track a file opens on (UX-13a)", () => {
   test("one multi-track file on its own stops at the confirm panel, with the default chosen and each track's notes listed, the empty one last", async ({ page }) => {
     await openApp(page);

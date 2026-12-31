@@ -12,7 +12,9 @@ import type { PreparedPiece } from "../host/protocol";
 import type { Bookmark, DrillOrder, DrillThing, SongSection } from "../types";
 
 /** Changes when the way a piece is prepared changes: older prepared data is then made again from the file. */
-export const PREPARED_VERSION = 1;
+export const PREPARED_VERSION = 2;
+/** The version before the other tracks of a song were kept with it: still good for a song that has none. */
+export const PREPARED_ALONE_VERSION = 1;
 
 /** What an exercise is made from; the piece itself is made again when it is opened. */
 export interface ExerciseRecipe {

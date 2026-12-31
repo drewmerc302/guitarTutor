@@ -18,6 +18,7 @@ export {
   useShell,
   useTuner,
 } from "./react";
+export { BALANCE_STEP, balanceWords, setBalance, useBalance } from "./balance";
 export { BAND_STEP } from "./band";
 export { focusOf } from "./focus";
 export { CLICK_SOUNDS, useClickSound, type ClickSound } from "./clickSound";

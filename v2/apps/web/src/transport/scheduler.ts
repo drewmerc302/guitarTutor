@@ -81,6 +81,8 @@ export interface SchedulePlan {
   strumOf?: (id: FretEventId) => EventStrum | undefined;
   /** The levels of the band that plays: set as it starts, and its events go through them. */
   mix?: Mix;
+  /** The events are those of a song with its other tracks (`ScheduleOptions.balance`). */
+  balance?: boolean;
   /** Keeps only the events it returns true for. */
   filter?: (event: AudioEvent) => boolean;
   /** Sees every batch handed to the sink, with its origin. */
@@ -132,7 +134,7 @@ export function createScheduler(deps: SchedulerDeps): Scheduler {
     const events = p.filter === undefined ? planned : planned.filter(p.filter);
     if (events.length > 0) {
       const strumOf = p.strumOf;
-      deps.sink.schedule(events, p.origin, { ...(strumOf === undefined ? {} : { strumOf }), ...(p.mix === undefined ? {} : { mix: true }), ...(p.metronome === true ? { metronome: true } : {}) });
+      deps.sink.schedule(events, p.origin, { ...(strumOf === undefined ? {} : { strumOf }), ...(p.mix === undefined ? {} : { mix: true }), ...(p.balance === true ? { balance: true } : {}), ...(p.metronome === true ? { metronome: true } : {}) });
       p.observe?.(events, p.origin);
     }
     cursor = t1;

@@ -6,9 +6,9 @@
 
 import type { StringNumber } from "./fretboard";
 import type { BackingPlan, ClickLevel, DrumPiece, MetronomeConfig } from "./generators";
-import type { Seconds } from "./score";
+import type { Seconds, Tick } from "./score";
 import type { MidiNote, Semitones } from "./theory";
-import type { FretEventId, TempoMap, Timeline } from "./timeline";
+import type { EventFlags, EventStrum, FretEvent, FretEventId, TempoMap, Timeline } from "./timeline";
 import type { LoopRange } from "./transport";
 
 /**
@@ -61,6 +61,21 @@ export interface GuitarAudioEvent extends AudioEventBase {
   /** `palm` filters the voice; `dead` is a noise burst of at most 60 ms. */
   mute?: "palm" | "dead";
   harmonic: boolean;
+  /** Present for a note of another track than the chosen one ({@link SongBand}). */
+  band?: BandPlace;
+}
+
+/**
+ * Where a note of the band comes from: its strings are its own, not those of
+ * the chosen track.
+ * @public
+ */
+export interface BandPlace {
+  /** Index in {@link SongBand.tracks}. */
+  track: number;
+  /** The instrument it is played on. */
+  voice: "guitar" | "bass";
+  strum?: EventStrum;
 }
 
 /**
@@ -88,6 +103,8 @@ export interface ClickAudioEvent extends AudioEventBase {
 export interface DrumAudioEvent extends AudioEventBase {
   voice: "drum";
   piece: DrumPiece;
+  /** Present for a hit of a file's drum track: its General MIDI key, which says more than `piece`, the nearest of the three. */
+  key?: MidiNote;
 }
 
 /**
@@ -112,6 +129,46 @@ export type AudioEvent =
   | ClickAudioEvent
   | DrumAudioEvent
   | CompingAudioEvent;
+
+/**
+ * A note of a {@link BandTrack}: what its sound needs of a fret event.
+ * @public
+ */
+export type BandNote = Pick<FretEvent, "id" | "tick" | "duration" | "string" | "fret" | "midi" | "flags" | "pitch" | "vibrato" | "slide" | "strum">;
+
+/**
+ * A pitched track that plays along.
+ * @public
+ */
+export interface BandTrack {
+  voice: "guitar" | "bass";
+  /** Sorted by tick. */
+  notes: BandNote[];
+}
+
+/**
+ * A hit of a file's drum tracks.
+ * @public
+ */
+export interface BandHit {
+  /** Unrolled start tick. */
+  tick: Tick;
+  /** General MIDI percussion key. */
+  key: MidiNote;
+  accent: EventFlags["accent"];
+  ghost: boolean;
+}
+
+/**
+ * The other tracks of a song, to play along with the chosen one. Their ticks
+ * are those of its timeline: every track has the same bars and tempo.
+ * @public
+ */
+export interface SongBand {
+  tracks: BandTrack[];
+  /** The hits of every drum track together, sorted by tick. */
+  drums: BandHit[];
+}
 
 /**
  * A half-open time window `[t0, t1)` on the playback clock. Consecutive
@@ -139,6 +196,8 @@ export interface AudioSources {
    */
   metronome?: MetronomeConfig;
   backing?: BackingPlan;
+  /** The other tracks of the song; they are timed by `timeline` and need one. */
+  band?: SongBand;
   /** Tempo for `backing` (defaults to the timeline's). */
   tempo?: TempoMap;
   /** Playback speed, 0.25 to 1. */

@@ -1420,3 +1420,38 @@ export async function takesReport() {
   };
   return { source: set.source, dry: await one(false), amp: await one(true) };
 }
+
+// ---------------------------------------------------------------------------
+// A song with its other tracks
+
+/** The largest difference between two renders, sample by sample. */
+const apart = (a: Float32Array, b: Float32Array): number => a.reduce((most, v, i) => Math.max(most, Math.abs(v - (b[i] ?? 0))), 0);
+
+/** A second of my part with a bass, a guitar on the same string and drums, at each end of the balance, against each side alone. */
+export async function balanceReport(): Promise<{ onlyMine: number; onlyBand: number; loudest: number; openHat: number; closedOn: number }> {
+  const base = { duration: 0.9, velocity: 0.7, harmonic: false } as const;
+  const id = "0/3" as FretEventId;
+  const mine: AudioEvent[] = [{ ...base, voice: "guitar", time: 0, midi: 62, string: 3, eventId: id }];
+  const band: AudioEvent[] = [
+    { ...base, voice: "guitar", time: 0, midi: 33, string: 3, eventId: id, band: { track: 0, voice: "bass" } },
+    { ...base, voice: "guitar", time: 0.3, midi: 67, string: 3, eventId: id, band: { track: 1, voice: "guitar" } },
+    { voice: "drum", time: 0, duration: 0.1, velocity: 0.7, piece: "kick", key: 36 },
+  ];
+  const set = await sampleSet(false);
+  const play = async (events: readonly AudioEvent[], balance: { mine: number; others: number }): Promise<Float32Array> => {
+    const ctx = new OfflineAudioContext({ numberOfChannels: 1, length: SR * 1.5, sampleRate: SR });
+    const sink = createSink(ctx, set, { gain: 0.5 });
+    sink.setBalance(balance);
+    // After the levels have settled.
+    sink.schedule(events, 0.2, { balance: true });
+    return (await ctx.startRendering()).getChannelData(0);
+  };
+  const all = [...mine, ...band].sort((a, b) => a.time - b.time);
+  const [left, right, me, them] = await Promise.all([play(all, { mine: 1, others: 0 }), play(all, { mine: 0, others: 1 }), play(mine, { mine: 1, others: 1 }), play(band, { mine: 1, others: 1 })]);
+  const open: AudioEvent = { voice: "drum", time: 0, duration: 0.1, velocity: 0.7, piece: "hat", key: 46 };
+  const energy = (x: Float32Array): number => x.subarray(Math.round(0.45 * SR), Math.round(0.6 * SR)).reduce((sum, v) => sum + v * v, 0);
+  const rings = await play([open], { mine: 1, others: 1 });
+  // A closed hat too soft to be heard: what is left is the open one, cut.
+  const cut = await play([open, { ...open, time: 0.15, velocity: 0, key: 42 }], { mine: 1, others: 1 });
+  return { onlyMine: apart(left, me), onlyBand: apart(right, them), loudest: Math.min(apart(me, new Float32Array(me.length)), apart(them, new Float32Array(them.length))), openHat: energy(rings), closedOn: energy(cut) };
+}

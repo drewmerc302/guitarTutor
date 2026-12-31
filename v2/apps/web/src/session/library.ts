@@ -433,7 +433,7 @@ export function createLibrary(core: Core, deps: LibraryDeps): Library {
       ok: true,
       loaded: { itemId: entry.id, kind: "song", title: entry.title, artist: entry.artist ?? null, piece, song: { report, trackId }, ...(asks ? { askTrack: true } : {}) },
     });
-    const saved = trackId === entry.trackId ? storedPieceOf(await storage.loadPiece(entry.id), trackId) : undefined;
+    const saved = trackId === entry.trackId ? storedPieceOf(await storage.loadPiece(entry.id), trackId, report.tracks.length === 1) : undefined;
     if (saved !== undefined) {
       if (item.trackPending === true) await settleTrack(item.entry.id);
       keepSections(entry.id, saved);
@@ -717,7 +717,8 @@ export function createLibrary(core: Core, deps: LibraryDeps): Library {
     for (const id of need) {
       const item = items.find((x): x is SongItem => x.kind === "song" && x.entry.id === id);
       if (item === undefined || item.sections !== undefined || item.entry.trackId === null) continue;
-      const piece = storedPieceOf(await storage.loadPiece(id).catch(() => undefined), item.entry.trackId);
+      const piece = storedPieceOf(await storage.loadPiece(id).catch(() => undefined), item.entry.trackId, true);
+      // Only the names of its bars are asked, which a piece of the version before has too.
       if (piece !== undefined) keepSections(id, piece);
     }
   }

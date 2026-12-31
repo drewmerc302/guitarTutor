@@ -17,6 +17,7 @@ import { clickSound, clickSoundFrom } from "./clickSound";
 import { guitarFinish, guitarFinishFrom } from "./guitarFinish";
 import { installAsked } from "./installAsked";
 import type { KeptNote } from "./kept";
+import { balance } from "./balance";
 import { volume } from "./volume";
 
 /** What the app frame knows and the session does not: the addresses. */
@@ -202,6 +203,7 @@ const keptAs = (key: string): KeptNote => ({
 });
 
 volume.keepIn(keptAs("guitar-tutor-volume"));
+balance.keepIn(keptAs("guitar-tutor-balance"));
 clickSound.keepIn(keptAs("guitar-tutor-click-sound"));
 guitarFinish.keepIn(keptAs("guitar-tutor-guitar-finish"));
 installAsked.keepIn(keptAs("guitar-tutor-install-asked"));

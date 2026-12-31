@@ -4,7 +4,7 @@ Only what no check can hold. Every rule a machine can judge is a type, a lint ru
 
 ## The model
 
-A **Lens** decides what theory is drawn on the neck. A **Timeline** decides what sounds at time t. `frameAt(timeline, lensTrack, t)` returns everything the neck draws. Practice shows a lens and makes a timeline from it, and Play compiles one from a file and lets the lens follow it. There is one neck and one player for all of them.
+A **Lens** decides what theory is drawn on the neck. A **Timeline** decides what sounds at time t. `frameAt(timeline, lensTrack, t)` returns everything the neck draws. Practice shows a lens and makes a timeline from it, and Play compiles one from a file and lets the lens follow it. There is one neck and one player for all of them. The other tracks of a song come along as a `SongBand`: notes and drum hits on the same ticks, heard and never drawn.
 
 Each screen owns its subject (root, key, position). One screen passes it to another only when the player presses a command that copies it.
 

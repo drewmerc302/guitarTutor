@@ -6,7 +6,7 @@ const made = vi.hoisted(() => ({ gain: undefined as number | undefined }));
 vi.mock("../../src/audio", () => ({
   createSink: (_ctx: unknown, _set: unknown, opts: { gain: number }) => {
     made.gain = opts.gain;
-    return { setGain: () => undefined, setBuffers: () => undefined, setClicks: () => undefined, setAmp: () => undefined };
+    return { setGain: () => undefined, setBuffers: () => undefined, setClicks: () => undefined, setAmp: () => undefined, setBalance: () => undefined };
   },
   loadSampleSet: () => new Promise(() => undefined),
   synthClicks: () => undefined,

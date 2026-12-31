@@ -1,6 +1,6 @@
-import type { ReactNode } from "react";
+import type { PointerEvent, ReactNode } from "react";
 import { Button } from "../design";
-import { setVolume, useVolume, VOLUME_STEP, type Screen } from "../session";
+import { BALANCE_STEP, balanceWords, setBalance, setVolume, useBalance, usePlay, useShell, useVolume, VOLUME_STEP, type Screen } from "../session";
 import { askToInstall, useInstallWay } from "./install";
 import { APP_NAME, PLACES } from "./words";
 
@@ -31,6 +31,27 @@ export function Places({ screen, onGo }: { screen: Screen; onGo(): void }): Reac
   );
 }
 
+/** A pointer lets go of the focus, so that Space, the arrows and the pedal reach the player again; the keyboard keeps it. */
+const LET_GO = {
+  onPointerUp: (e: PointerEvent<HTMLElement>) => e.currentTarget.blur(),
+  onPointerCancel: (e: PointerEvent<HTMLElement>) => e.currentTarget.blur(),
+};
+
+/** My part against the band, while a song that has other tracks is on the screen. A bar with no room for both leaves the volume out and not this. */
+function Balance(): ReactNode {
+  const balance = useBalance();
+  const playing = useShell((s) => s.screen) === "play";
+  const band = usePlay((s) => s.band);
+  if (!playing || !band) return null;
+  return (
+    <div className="shell-volume shell-balance">
+      <span aria-hidden="true">My part</span>
+      <input data-control="field" type="range" min={0} max={100} step={BALANCE_STEP} value={balance} aria-label="My part or the band" aria-valuetext={balanceWords(balance)} onChange={(e) => setBalance(Number(e.target.value))} {...LET_GO} />
+      <span aria-hidden="true">Band</span>
+    </div>
+  );
+}
+
 /** The app's volume. It draws itself, so that dragging it draws nothing else. A bar with no room for it leaves it out; Settings has it too. */
 function Volume(): ReactNode {
   const volume = useVolume();
@@ -38,11 +59,7 @@ function Volume(): ReactNode {
     // Not a label: a click on one would give the slider the focus again.
     <div className="shell-volume">
       <span>Volume</span>
-      <input data-control="field" type="range" min={0} max={100} step={VOLUME_STEP} value={volume} aria-label="Volume" aria-valuetext={`${volume}%`} onChange={(e) => setVolume(Number(e.target.value))}
-        // A pointer lets go of the focus, so that Space, the arrows and the pedal reach the player again; the keyboard keeps it.
-        onPointerUp={(e) => e.currentTarget.blur()}
-        onPointerCancel={(e) => e.currentTarget.blur()}
-      />
+      <input data-control="field" type="range" min={0} max={100} step={VOLUME_STEP} value={volume} aria-label="Volume" aria-valuetext={`${volume}%`} onChange={(e) => setVolume(Number(e.target.value))} {...LET_GO} />
       <span className="shell-volume-figure" aria-hidden="true">
         {volume}%
       </span>
@@ -64,7 +81,7 @@ function Install({ onSteps }: { onSteps(): void }): ReactNode {
 /**
  * The top bar (UX-02a, DX-02, DX-03): the places, the volume, Install app and Settings, in one charcoal row of 44 px with a mouse and 52 on touch,
  * the same on every window (DX-01), that never shifts
- * and is the same on every screen. The wordmark is a link to the page all practice starts from. A window too narrow for it never gets
+ * and is the same on every screen, but for the balance of a song with its band, which stands left of the volume and moves nothing. The wordmark is a link to the page all practice starts from. A window too narrow for it never gets
  * here: it is shown the one screen of CX-07 instead.
  */
 export function TopBar({ screen, onGo, onSettings, onInstall }: Props): ReactNode {
@@ -74,6 +91,7 @@ export function TopBar({ screen, onGo, onSettings, onInstall }: Props): ReactNod
         {APP_NAME}
       </a>
       <Places screen={screen} onGo={onGo} />
+      <Balance />
       <Volume />
       <Install onSteps={onInstall} />
       <Button aria-haspopup="dialog" onClick={onSettings}>

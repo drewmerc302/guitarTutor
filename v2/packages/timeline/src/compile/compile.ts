@@ -3,6 +3,8 @@
  */
 
 import type {
+  BandHit,
+  BandNote,
   BarSpan,
   Beat,
   BendPoint,
@@ -24,6 +26,7 @@ import type {
   PitchCurve,
   Result,
   Score,
+  SongBand,
   TempoMap,
   Tick,
   Timeline,
@@ -634,4 +637,58 @@ export function compile(score: Score, trackId: string, opts: CompileOptions = {}
   const key = score.masterBars.find((mb) => mb.key !== undefined)?.key;
   if (key !== undefined) timeline.key = copy(key);
   return { ok: true, value: deepFreeze(timeline) };
+}
+
+/** The highest open string of a bass is under this: a five-string's high C (48) is, a baritone guitar's is not. */
+const BASS_TOP_MIDI = 50;
+
+/** The hits of a percussion track in unrolled time, grace notes included. A note the file gives no key is left out. */
+function drumHits(score: Score, track: Track, bars: readonly UnrolledBar[]): BandHit[] {
+  const evs = emitEvents(placeBeats(score, track, bars));
+  placeGraces(evs);
+  return evs.filter((e) => !e.dropped && e.midi > 0).map((e) => ({ tick: e.tick, key: e.midi, accent: e.flags.accent, ghost: e.flags.ghost }));
+}
+
+/** What the sound of a fret event needs, and no more. */
+function bandNote({ id, tick, duration, string, fret, midi, flags, pitch, vibrato, slide, strum }: FretEvent): BandNote {
+  return {
+    id,
+    tick,
+    duration,
+    string,
+    fret,
+    midi,
+    flags,
+    ...(pitch === undefined ? {} : { pitch }),
+    ...(vibrato === undefined ? {} : { vibrato }),
+    ...(slide === undefined ? {} : { slide }),
+    ...(strum === undefined ? {} : { strum }),
+  };
+}
+
+/**
+ * Every track of a score but `trackId`, made ready to sound along with it: the
+ * pitched ones compiled as `compile` does, the drum tracks as hits. A track
+ * with nothing in it, or one that does not compile, is left out; `undefined`
+ * when no other track has a note. Never mutates `score`.
+ * @public
+ */
+export function songBand(score: Score, trackId: string): SongBand | undefined {
+  const others = score.tracks.filter((t) => t.id !== trackId);
+  if (others.length === 0) return undefined;
+  const unrolled = unroll(score);
+  if (!unrolled.ok) return undefined;
+  const band: SongBand = { tracks: [], drums: [] };
+  for (const track of others) {
+    if (track.isPercussion) {
+      band.drums = band.drums.concat(drumHits(score, track, unrolled.value.bars));
+      continue;
+    }
+    const made = compile(score, track.id);
+    if (!made.ok || made.value.events.length === 0) continue;
+    const bass = Math.max(...track.instrument.tuning) < BASS_TOP_MIDI;
+    band.tracks.push({ voice: bass ? "bass" : "guitar", notes: made.value.events.map(bandNote) });
+  }
+  band.drums.sort((a, b) => a.tick - b.tick);
+  return band.tracks.length === 0 && band.drums.length === 0 ? undefined : band;
 }

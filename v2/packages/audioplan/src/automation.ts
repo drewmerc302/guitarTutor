@@ -1,4 +1,4 @@
-import type { EventSlide, FretEvent, PitchAutomation, Seconds, Semitones, Tick, TempoMap } from "@gt/contracts";
+import type { BandNote, EventSlide, PitchAutomation, Seconds, Semitones, Tick, TempoMap } from "@gt/contracts";
 import { ticksToSeconds } from "@gt/timeline";
 import { VIBRATO_DEPTH_SEMITONES, VIBRATO_RATE_HZ } from "./constants.js";
 
@@ -39,7 +39,7 @@ function slideAt(slide: EventSlide, fret: number, local: Tick): Semitones {
  * playback time). With no slide the points are the event's curve one for one,
  * so the automation is exactly the curve that moves the marker (AP-2).
  */
-export function automationOf(e: FretEvent, tempo: TempoMap, speed: number, duration: Seconds): PitchAutomation | undefined {
+export function automationOf(e: BandNote, tempo: TempoMap, speed: number, duration: Seconds): PitchAutomation | undefined {
   const start = ticksToSeconds(tempo, e.tick);
   const rel = (local: Tick): Seconds => (ticksToSeconds(tempo, e.tick + local) - start) / speed;
   const curve = e.pitch?.points ?? [];

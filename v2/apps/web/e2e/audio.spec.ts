@@ -45,6 +45,15 @@ test.describe("audio sink", { tag: "@slow" }, () => {
     }
   });
 
+  test("balance: each end is one side alone, no other track cuts my string, and closing the hat ends an open one", async ({ page }) => {
+    const r = await call(page, "balanceReport");
+    expect(r.loudest).toBeGreaterThan(0.05);
+    expect(r.onlyMine).toBeLessThan(1e-4);
+    expect(r.onlyBand).toBeLessThan(1e-3);
+    expect(r.openHat).toBeGreaterThan(0);
+    expect(r.closedOn).toBeLessThan(r.openHat / 100);
+  });
+
   for (const fixture of ["tempo-change", "eighth-triplets", "repeat-endings"]) {
     test(`onsets: every guitar event of ${fixture} starts within 10 ms of a detected onset, with no extra onsets`, async ({ page }) => {
       const r = await call(page, "onsetReport", fixture);

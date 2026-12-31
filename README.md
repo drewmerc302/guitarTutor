@@ -161,6 +161,7 @@ The tuner is on each of these pages and on the metronome. It plays the tone of a
 - Goes to any bar by its number or on the song map, and loops any run of bars.
 - Shows the chords of a short song (12 to 32 bars) over the controls, when the file names them.
 - Opens a file with many tracks on a guitar whenever it has one, starts at its first note, and lets you switch tracks, even while the piece plays.
+- Plays the other tracks with yours, drums and bass included. One slider goes from only your part to only the band, so you can play your part with them. Voices and keyboards sound as a guitar.
 - Opens every song where you left it.
 
 New here? "Show me, with a demo song" on the Practice page opens a 12-bar Amazing Grace with bends, slides and chords, and a short tour of the player.

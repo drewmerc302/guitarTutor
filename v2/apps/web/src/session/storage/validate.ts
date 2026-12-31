@@ -10,7 +10,7 @@ import { NAME_MAX_CHARS, clipText, pieceOf, reportOf, type PreparedPiece } from 
 import type { Bookmark, DrillChordShape, DrillOrder, DrillPace, DrillSystem, DrillThing, SongSection } from "../types";
 import { readBand } from "../band";
 import { readTrainer } from "./drills";
-import { PREPARED_VERSION, itemIdOf, type DrillRecipe, type ExerciseRecipe, type GoneItem, type NeckSetup, type ProgressionRecipe, type SavedSetup, type StoredItem } from "./types";
+import { PREPARED_ALONE_VERSION, PREPARED_VERSION, itemIdOf, type DrillRecipe, type ExerciseRecipe, type GoneItem, type NeckSetup, type ProgressionRecipe, type SavedSetup, type StoredItem } from "./types";
 
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => typeof v === "object" && v !== null && !Array.isArray(v);
@@ -226,9 +226,9 @@ export function goneItemOf(v: unknown): GoneItem | undefined {
   return { kind: "gone", id: v.id, at: v.at, was, ...(stats === undefined ? {} : { stats }) };
 }
 
-/** A prepared piece of this version and track, or `undefined`: the piece is then made again from the file. */
-export function storedPieceOf(v: unknown, trackId: string): PreparedPiece | undefined {
-  return isObj(v) && v.version === PREPARED_VERSION && v.trackId === trackId ? pieceOf(v.piece) : undefined;
+/** A prepared piece of this version and track, or `undefined`: the piece is then made again from the file. `alone` when the song has no other track. */
+export function storedPieceOf(v: unknown, trackId: string, alone = false): PreparedPiece | undefined {
+  return isObj(v) && (v.version === PREPARED_VERSION || (alone && v.version === PREPARED_ALONE_VERSION)) && v.trackId === trackId ? pieceOf(v.piece) : undefined;
 }
 
 /** The bytes of a file, or `undefined`. */

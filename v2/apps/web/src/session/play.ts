@@ -329,6 +329,7 @@ export function createPlayer(core: Core, { open, silenceOthers, logSong, showWor
         transport: null,
         nowNext: null,
         tracks: memo("no tracks", [], () => []),
+        band: false,
         report: null,
         warningCount: 0,
         fingering: "none",
@@ -362,6 +363,8 @@ export function createPlayer(core: Core, { open, silenceOthers, logSong, showWor
       ),
       nowNext,
       tracks: memo("tracks", [d.song], () => (d.song === null ? [] : trackRows(d.song.report, d.song.trackId))),
+      // Without a timing it is only stepped through, which sounds the chosen track alone.
+      band: d.timed && d.piece.others !== undefined,
       report,
       warningCount: d.song?.report.issues.filter((i) => i.severity !== "info").length ?? 0,
       fingering: d.fingering,

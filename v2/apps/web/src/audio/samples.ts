@@ -31,6 +31,33 @@ export const KIT_PIECES: readonly KitPiece[] = Object.freeze(["kick", "snare", "
 /** The kit piece that plays each of the engine's drum pieces. */
 export const DRUM_KIT_PIECE: Readonly<Record<DrumPiece, KitPiece>> = Object.freeze({ kick: "kick", snare: "snare", hat: "hat-closed" });
 
+/** The kit piece that is nearest to a General MIDI percussion key, and how loud beside a full hit. What is like none of them is not there: it stays silent. */
+export const GM_KIT: ReadonlyMap<number, readonly [piece: KitPiece, level: number]> = new Map(
+  (
+    [
+      // Kicks; the side stick, snares and the clap.
+      [[35, 36], "kick", 1],
+      [[37], "snare", 0.45],
+      [[38, 40], "snare", 1],
+      [[39], "snare", 0.7],
+      // Hats: closed, with the foot, open.
+      [[42], "hat-closed", 0.75],
+      [[44], "hat-closed", 0.5],
+      [[46], "hat-open", 0.75],
+      // Toms, then bongos, congas and timbales.
+      [[41, 43, 45], "tom-low", 1],
+      [[47, 48, 50], "tom-high", 1],
+      [[61, 64, 66], "tom-low", 0.5],
+      [[60, 62, 63, 65], "tom-high", 0.5],
+      // Crashes, the china and the splash; rides.
+      [[49, 52, 55, 57], "crash", 0.8],
+      [[51, 53, 59], "ride", 0.8],
+      // Tambourine, cabasa, maracas and shaker.
+      [[54, 69, 70, 82], "hat-closed", 0.35],
+    ] as const
+  ).flatMap(([keys, piece, level]) => keys.map((key) => [key, [piece, level]] as const)),
+);
+
 /** Kit pieces a sample set must have: the ones the engine plays. */
 const REQUIRED_PIECES: readonly KitPiece[] = [...new Set(Object.values(DRUM_KIT_PIECE))];
 
