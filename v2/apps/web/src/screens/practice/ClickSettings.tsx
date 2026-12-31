@@ -56,10 +56,10 @@ export function ClickSettings(): ReactNode {
         {silentBars === null ? (
           <p className="practice-hint">The metronome drops out and comes back, to test your own time.</p>
         ) : (
-          <>
+          <div className="practice-setting-pair">
             <Stepper label="Play" value={silentBars.play} min={1} max={16} format={bars} onChange={(play) => practice.setSilentBars({ ...silentBars, play })} />
             <Stepper label="Silent" value={silentBars.mute} min={1} max={16} format={bars} onChange={(mute) => practice.setSilentBars({ ...silentBars, mute })} />
-          </>
+          </div>
         )}
       </Card>
       <Card name="Timer">

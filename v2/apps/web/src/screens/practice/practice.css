@@ -673,9 +673,32 @@
   flex: 3 1 min(24rem, 100%);
 }
 
-/* The drum beats come next in width: two or three rows of them, and the two short cards share the row under these on a laptop. */
+/* The drum beats come next in width. */
 .op .practice-settings > :nth-child(2) {
   flex: 2 1 min(18rem, 100%);
+}
+
+/* On a laptop the five share one row, the last two one above the other, so that the arm is in the window with them. */
+@container (min-width: 68rem) {
+  .op .practice-settings {
+    display: grid;
+    grid-template-columns: 37fr 25fr 20fr 31fr;
+    grid-template-rows: auto 1fr;
+  }
+
+  .op .practice-settings > :nth-child(-n + 3) {
+    grid-row: 1 / span 2;
+  }
+
+  .op .practice-settings > :nth-child(n + 4) {
+    grid-column: 4;
+  }
+}
+
+.op .practice-setting-pair {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
 }
 
 .op .practice-setting {

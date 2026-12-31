@@ -91,6 +91,18 @@ const KINDS: readonly { name: string; ready: string; set(p: Page): Promise<unkno
       }),
   },
   { name: "the click", ready: '[data-part="accent-grid"]', set: (p) => withSession(p, (s) => s.practice.commands.changeDrill("click")) },
+  {
+    name: "the click with drums, speeding up and silent bars",
+    ready: '[data-part="click-settings"]',
+    set: (p) =>
+      withSession(p, (s) => {
+        const { commands } = s.practice;
+        commands.changeDrill("click");
+        commands.setDrumBeat("rock");
+        commands.setTrainer({ step: 5, everyBars: 4, target: 120 });
+        commands.setSilentBars({ play: 3, mute: 1 });
+      }),
+  },
 ];
 
 for (const { width, height, density } of WINDOWS) {
