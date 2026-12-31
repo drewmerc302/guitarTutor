@@ -10,7 +10,6 @@ import { Notes } from "./Notes";
 import { ChordSaid, ProgressionLane, type StrumProgression } from "./Progression";
 import { Song } from "./Song";
 import { useSay } from "./Status";
-import { StrumField } from "./StrumField";
 import { Extras, FASTEST, SLOWEST, TapButton, Tempo } from "./Transport";
 import { useShort } from "./useWidth";
 
@@ -154,7 +153,7 @@ function SongStrip({ progression, song }: SongProps): ReactNode {
   );
 }
 
-/** The row of controls: Play and the speed where the player has them, then the strumming, the chords and More. */
+/** The row of controls: Play and the speed where the player has them, then the chords and More. The strumming is picked where it is shown. */
 function SongBar({ progression, song }: SongProps): ReactNode {
   const { practice, shell } = useCommands();
   const running = usePractice((s) => s.playing !== null);
@@ -171,7 +170,7 @@ function SongBar({ progression, song }: SongProps): ReactNode {
   const where = touch ? shapes.area : `frets ${String(progression.area.from)} to ${String(progression.area.to)}`;
   const chords = `${shapes.as}, ${where}`;
   useDock(row, true, windowHeight);
-  const fits = useRoomInRow(row, true, `${String(at.last)} ${pattern} ${chords}`);
+  const fits = useRoomInRow(row, true, `${String(at.last)} ${chords}`);
   const toggle = (): void => {
     if (running) practice.stop();
     else if (!held) practice.start("strumming");
@@ -217,7 +216,6 @@ function SongBar({ progression, song }: SongProps): ReactNode {
           </>
         )}
       </SpeedField>
-      <StrumField row />
       <PopField caption="Chords" value={chords} name="How the chords are played" part="chords">
         <ProgressionLane progression={progression} />
       </PopField>

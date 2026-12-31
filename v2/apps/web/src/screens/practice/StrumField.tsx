@@ -1,6 +1,6 @@
-import { memo, useEffect, useId, useLayoutEffect, type ReactNode } from "react";
+import { memo, useEffect, useId, useLayoutEffect, useRef, type ReactNode } from "react";
 import { FieldButton, Tick } from "../../design";
-import { StrumArrows, usePopup } from "../../parts";
+import { StrumArrows, usePopup, type Popup } from "../../parts";
 import { useCommands, usePractice, type PracticeState } from "../../session";
 
 type Patterns = PracticeState["strumming"]["patterns"];
@@ -78,49 +78,62 @@ export function StrumList({ onPick }: ListProps): ReactNode {
 }
 
 /**
- * The strumming pattern: a field with its name and its strums as arrows, which opens all of them over the page. A press
- * on one picks it and closes the list; the arrow keys move through them and leave it open; Escape or a press outside closes.
- * It opens beside the rail or, in a row under the page (`row`), over that row.
+ * The pop-up with all the patterns: a press on one picks it and closes the list; the arrow keys move through them and
+ * leave it open; Escape or a press outside closes. `place` puts the open list where it belongs, again at each new size of the window.
  */
-export function StrumField({ row = false }: { readonly row?: boolean }): ReactNode {
+function usePatternList(place: (list: HTMLElement, field: HTMLElement) => void): Popup & { readonly id: string; readonly list: ReactNode } {
   const id = useId();
-  const pattern = usePractice((s) => s.strumming.patterns.find((p) => p.id === s.strumming.patternId));
-  const { open, setOpen, box, field, pop, close } = usePopup((shown) => shown.querySelector<HTMLElement>("input:checked")?.focus());
+  const popup = usePopup((shown) => shown.querySelector<HTMLElement>("input:checked")?.focus());
+  const { open, field, pop, close } = popup;
+  const placed = useRef(place);
+  placed.current = place;
   useLayoutEffect(() => {
     const list = pop.current;
     if (!open || list === null) return undefined;
     // In the top layer: the rail scrolls by itself, and would cut it off.
     list.showPopover();
-    const place = (): void => {
-      const from = (row ? field.current?.closest("[data-part=transport]") : field.current?.closest(".op-rail"))?.getBoundingClientRect();
-      const beside = !row && from !== undefined && window.innerWidth >= NARROW;
-      const left = beside ? from.right + GAP : GAP;
-      list.style.setProperty("--practice-strum-left", `${String(left)}px`);
-      list.style.left = `${String(left)}px`;
-      list.style.bottom = `${String(row && from !== undefined ? window.innerHeight - from.top + GAP : GAP)}px`;
+    const again = (): void => {
+      if (field.current !== null) placed.current(list, field.current);
     };
-    place();
-    window.addEventListener("resize", place);
+    again();
+    window.addEventListener("resize", again);
     return () => {
-      window.removeEventListener("resize", place);
+      window.removeEventListener("resize", again);
       list.hidePopover();
     };
-  }, [open, row, field, pop]);
+  }, [open, field, pop]);
   // The one that is chosen is in sight where the list is taller than its room.
   useEffect(() => {
     if (open) pop.current?.querySelector("input:checked")?.closest("label")?.scrollIntoView({ block: "nearest" });
   }, [open, pop]);
+  const list = (
+    <div ref={pop} id={id} className="practice-strum-pop" role="group" aria-label="Strumming patterns" popover="manual">
+      {open ? <StrumList onPick={close} /> : null}
+    </div>
+  );
+  return { ...popup, id, list };
+}
+
+const usePattern = (): Patterns[number] | undefined => usePractice((s) => s.strumming.patterns.find((p) => p.id === s.strumming.patternId));
+
+/** The strumming pattern in the rail: a field with its name and its strums as arrows, which opens all of them beside the rail. */
+export function StrumField(): ReactNode {
+  const pattern = usePattern();
+  const { open, setOpen, box, field, id, list } = usePatternList((shown, from) => {
+    const rail = from.closest(".op-rail")?.getBoundingClientRect();
+    const left = rail !== undefined && window.innerWidth >= NARROW ? rail.right + GAP : GAP;
+    shown.style.setProperty("--practice-strum-left", `${String(left)}px`);
+    shown.style.left = `${String(left)}px`;
+    shown.style.bottom = `${String(GAP)}px`;
+  });
   const name = pattern?.name ?? "Choose";
   return (
-    <div ref={box} className={row ? "song-field" : "op-field practice-strum"} data-part="strum-field">
-      {row ? null : (
-        <span className="op-header" aria-hidden="true">
-          Strum
-        </span>
-      )}
+    <div ref={box} className="op-field practice-strum" data-part="strum-field">
+      <span className="op-header" aria-hidden="true">
+        Strum
+      </span>
       <FieldButton
         ref={field}
-        caption={row ? "Strum" : undefined}
         value={
           <span className="practice-strum-value">
             <span>{name}</span>
@@ -132,9 +145,28 @@ export function StrumField({ row = false }: { readonly row?: boolean }): ReactNo
         aria-controls={id}
         onClick={() => setOpen((o) => !o)}
       />
-      <div ref={pop} id={id} className="practice-strum-pop" role="group" aria-label="Strumming patterns" popover="manual">
-        {open ? <StrumList onPick={close} /> : null}
-      </div>
+      {list}
+    </div>
+  );
+}
+
+/**
+ * The strumming pattern of a song, large (`children`), with its name over it: the whole box is the button that opens all
+ * the patterns. They open right under it, so that it shows the one picked; where the window is too low for that, over it.
+ */
+export function StrumBox({ children }: { readonly children: ReactNode }): ReactNode {
+  const name = usePattern()?.name ?? "Choose";
+  const { open, setOpen, box, field, id, list } = usePatternList((shown, from) => {
+    const at = from.getBoundingClientRect();
+    shown.style.left = `${String(Math.max(GAP, at.right - shown.offsetWidth))}px`;
+    shown.style.top = `${String(Math.max(GAP, Math.min(at.bottom + GAP, window.innerHeight - GAP - shown.offsetHeight)))}px`;
+  });
+  return (
+    <div ref={box} className="practice-strum-box" data-part="strum-field">
+      {children}
+      {/* Over the arrows, which stay beside it for a screen reader: inside a button they would not be read. */}
+      <FieldButton ref={field} caption="Strum" value={name} aria-label={`Strum: ${name}`} aria-expanded={open} aria-controls={id} onClick={() => setOpen((o) => !o)} />
+      {list}
     </div>
   );
 }

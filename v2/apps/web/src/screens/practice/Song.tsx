@@ -3,6 +3,7 @@ import { Button } from "../../design";
 import { useCommands, usePracticeBeat, type SongSheetState } from "../../session";
 import { PatternGrid } from "./PatternGrid";
 import { Turn, placeAt, type StrumProgression } from "./Progression";
+import { StrumBox } from "./StrumField";
 import { useShort } from "./useWidth";
 
 type Section = SongSheetState["sections"][number];
@@ -60,7 +61,9 @@ export function Song({ progression, song }: { readonly progression: StrumProgres
           ))}
         </div>
       </div>
-      <PatternGrid low={short} short={short} />
+      <StrumBox>
+        <PatternGrid low={short} short={short} />
+      </StrumBox>
       <Turn chords={chords} place={placeAt(chords, at)} sounding={on} counts={tapping === null} waits={at === 0 ? "First" : "Now"} />
     </div>
   );
@@ -171,6 +174,8 @@ function useFollow(ref: { readonly current: HTMLDivElement | null }, at: number,
     shown.current = line;
     was.current = tapping;
     const top = line.getBoundingClientRect().top - box.getBoundingClientRect().top + box.scrollTop - box.clientHeight * EYE;
-    box.scrollTo({ top: Math.max(0, Math.round(top)), behavior: still ? "auto" : "smooth" });
+    // At the first line the words are at their top, with its heading: before the page has its height the room of the box says too little.
+    const first = line === box.querySelector(".practice-song-line");
+    box.scrollTo({ top: first ? 0 : Math.max(0, Math.round(top)), behavior: still ? "auto" : "smooth" });
   }, [ref, at, tapping]);
 }

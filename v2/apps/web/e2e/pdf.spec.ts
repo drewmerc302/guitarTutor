@@ -239,6 +239,34 @@ test("a chord sheet opens in Practice with its words, plays from a part or a cho
   await expect(song).toBeVisible();
 });
 
+test("the strums of a chord sheet are the button for the other patterns, which open right under them", async ({ page }) => {
+  await page.setViewportSize({ width: 1180, height: 820 });
+  await openApp(page);
+  await page.locator('input[type="file"]').setInputFiles([sheetFile()]);
+  const box = page.locator('[data-part="song"] [data-part="strum-field"]');
+  const field = page.getByRole("button", { name: /^Strum: / });
+  const list = page.getByRole("group", { name: "Strumming patterns" });
+  // One place to pick it from: the row of controls has none of its own.
+  await expect(field).toHaveCount(1);
+  const before = await box.boundingBox();
+  const middle = { x: (before?.width ?? 0) / 2, y: (before?.height ?? 0) * 0.6 };
+  await box.click({ position: middle });
+  await expect(list.getByRole("radio", { checked: true })).toBeFocused();
+  const open = await list.boundingBox();
+  expect(open?.y).toBeGreaterThanOrEqual((before?.y ?? 0) + (before?.height ?? 0));
+  expect((open?.y ?? 0) + (open?.height ?? 0)).toBeLessThanOrEqual(820);
+  await box.click({ position: middle });
+  await expect(list).toBeHidden();
+  // The longest pattern is all in sight, in a box of the same height.
+  await box.click({ position: middle });
+  await list.locator(".practice-pattern", { hasText: "Sixteenth push" }).click();
+  await expect(list).toBeHidden();
+  await expect(field).toHaveAccessibleName("Strum: Sixteenth push");
+  await expect(box.locator('[data-part="slot"]')).toHaveCount(16);
+  expect(await box.boundingBox()).toEqual(before);
+  expect(await box.locator(".practice-grid").evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+});
+
 test("the chords of a song are tapped along with the space bar once, and then last as long as they were tapped", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 860 });
   await openApp(page);

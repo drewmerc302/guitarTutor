@@ -1752,7 +1752,7 @@
   grid-row: 1 / -1;
 }
 
-.op .practice-song > .practice-grid,
+.op .practice-song > .practice-strum-box,
 .op .practice-song > .practice-turn {
   grid-column: 2;
 }
@@ -1959,7 +1959,7 @@
   }
 }
 
-/* The field of the strumming pattern: its name, and under it (beside it in the row of a song) its strums as arrows. */
+/* The field of the strumming pattern: its name, and under it its strums as arrows. */
 .op .op-strum-arrows {
   flex: none;
   max-width: 100%;
@@ -1982,10 +1982,67 @@
   gap: 3px;
 }
 
-.op .song-field .practice-strum-value {
-  flex-direction: row;
+/* The strumming of a song: a box as those of the chords under it, and all of it is the button. Its name is on top, over the arrows. */
+.op .practice-strum-box {
+  --strum-name: calc(1.1 * var(--op-text) + 12px);
+
+  position: relative;
+  box-sizing: border-box;
+  min-width: 0;
+  padding-top: var(--strum-name);
+  border: var(--op-rule-plain) solid var(--op-ink);
+  border-radius: var(--op-corner);
+}
+
+/* The name on the tint of a field: here it is pressed. */
+.op .practice-strum-box::before {
+  position: absolute;
+  inset: 0 0 auto;
+  height: var(--strum-name);
+  border-radius: calc(var(--op-corner) - var(--op-rule-plain)) calc(var(--op-corner) - var(--op-rule-plain)) 0 0;
+  background: var(--op-tint);
+  content: "";
+}
+
+.op .practice-strum-box:has(> .op-field-button:hover),
+.op .practice-strum-box:has(> .op-field-button:hover)::before {
+  background: var(--op-hover);
+}
+
+.op .practice-strum-box > .op-field-button {
+  position: absolute;
+  inset: 0;
+  align-items: baseline;
+  max-width: none;
+  padding: 6px 10px;
+  border: 0;
+  background: none;
+}
+
+.op .practice-strum-box > .op-field-button .op-glyph {
+  align-self: flex-start;
+  margin-top: 0.4em;
+}
+
+.op .practice-strum-box > .practice-grid {
+  display: flex;
   align-items: center;
-  gap: 8px;
+  border: 0;
+  padding: var(--op-space) calc(2 * var(--op-space));
+}
+
+/* Every strum is in sight: a long pattern is drawn smaller, in the same height, so that nothing moves when one is picked. */
+.op .practice-strum-box > .practice-grid {
+  min-height: 168px;
+}
+
+.op .practice-strum-box > .practice-grid[data-low] {
+  min-height: 74px;
+}
+
+.op .practice-strum-box > .practice-grid > svg {
+  width: 100%;
+  height: auto;
 }
 
 /* All the patterns over the page, on paper wherever it is opened from; its place is set where it opens (StrumField). */
