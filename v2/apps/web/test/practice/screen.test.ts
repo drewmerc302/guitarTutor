@@ -212,7 +212,7 @@ describe("the click", () => {
     const rig = await sessionRig();
     const out = draw(rig.session, ClickSettings);
     const checks = byName(out, "label").filter((l) => byName(l, "input").some((i) => i.attrs.type === "checkbox"));
-    expect(checks.map((c) => words(c).trim())).toEqual(["Speed upoff", "Go silent for some barsoff"]);
+    expect(checks.map((c) => words(c).trim())).toEqual(["Drums only - no clickoff", "Speed upoff", "Go silent for some barsoff"]);
     expect(words(out)).toContain("Stop after");
     rig.session.practice.commands.setSilentBars({ play: 3, mute: 1 });
     const text = words(draw(rig.session, ClickSettings));

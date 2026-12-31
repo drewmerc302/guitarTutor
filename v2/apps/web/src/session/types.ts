@@ -1024,7 +1024,7 @@ export interface PracticeCommands {
   setClickSound(sound: ClickSound): void;
   /** A drum beat of the metronome by its id, or none. The eighths of the click swing as it does. */
   setDrumBeat(beat: string | null): void;
-  /** Whether the click sounds along with the drum beat. */
+  /** Whether the click sounds along with the drum beat. Without it there are drums: the first beat, where none was chosen. */
   setDrumClick(on: boolean): void;
   /** Clicks per beat. */
   setSubdivision(subdivision: Subdivision): void;

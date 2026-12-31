@@ -44,9 +44,11 @@ export function ClickSettings(): ReactNode {
         {drums.beats.length === 0 ? (
           <p className="practice-hint">Drums play with 3, 4 or 6 beats in a bar.</p>
         ) : (
-          <Choice legend="Beat" chips all options={[{ value: "", label: "No drums" }, ...drums.beats]} value={drums.beat ?? ""} onChange={(beat) => practice.setDrumBeat(beat === "" ? null : beat)} />
+          <>
+            <Toggle label="Drums only - no click" checked={drums.beat !== null && !drums.click} onChange={(on) => practice.setDrumClick(!on)} />
+            <Choice legend="Beat" chips all options={[{ value: "", label: "No drums" }, ...drums.beats]} value={drums.beat ?? ""} onChange={(beat) => practice.setDrumBeat(beat === "" ? null : beat)} />
+          </>
         )}
-        {drums.beat === null ? null : <Toggle label="Click along" checked={drums.click} onChange={practice.setDrumClick} />}
       </Card>
       <Card name="Get faster">
         <SpeedSettings />

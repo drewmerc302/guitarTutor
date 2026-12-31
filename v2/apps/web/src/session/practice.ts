@@ -2314,12 +2314,14 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
     },
     setDrumBeat(beat) {
       if (beat !== null && !drumBeats(config().beatsPerBar).some((g) => g.id === beat)) return;
-      clickDrums = { ...clickDrums, beat };
+      // Without drums the click is all there is, and it is there with the next beat too.
+      clickDrums = beat === null ? NO_DRUMS : { ...clickDrums, beat };
       setMetronome(swingWithDrums({}));
     },
     setDrumClick(click) {
-      clickDrums = { ...clickDrums, click };
-      setMetronome({});
+      const first = click || drumBeat() !== undefined ? undefined : drumBeats(config().beatsPerBar)[0];
+      clickDrums = { beat: first?.id ?? clickDrums.beat, click };
+      setMetronome(first === undefined ? {} : swingWithDrums({}));
     },
     setSubdivision: (subdivision: Subdivision) => setClicks({ subdivision }),
     setSwing: (swing) => setMetronome({ swing }),

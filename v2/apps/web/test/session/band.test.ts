@@ -145,6 +145,23 @@ describe("the drums of the metronome", () => {
     expect(getState().metronome.swing).toBe(50);
   });
 
+  it("start with the first beat when they are asked for alone, and no drums brings the click back for good", async () => {
+    const r = await sessionRig();
+    const { commands, getState } = r.session.practice;
+    await clicking(r);
+    commands.setDrumClick(false);
+    expect(getState().metronome.drums).toMatchObject({ beat: "rock", click: false });
+    r.world.seconds(0.2);
+    const clicks = heard(r, "click").length;
+    r.world.seconds(2);
+    expect(heard(r, "click")).toHaveLength(clicks);
+    expect(heard(r, "drum").length).toBeGreaterThan(5);
+    commands.setDrumBeat(null);
+    expect(getState().metronome.drums).toMatchObject({ beat: null, click: true });
+    commands.setDrumBeat("soft");
+    expect(getState().metronome.drums).toMatchObject({ beat: "soft", click: true });
+  });
+
   it("are there again at the next visit", async () => {
     const first = await sessionRig();
     const { commands } = first.session.practice;
