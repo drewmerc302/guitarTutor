@@ -308,6 +308,8 @@ test.describe("settings", () => {
   });
 
   test("saves a copy of everything, and asks before a file replaces it", async ({ page }, info) => {
+    // The picture below shows the date the copy was saved on.
+    await page.clock.setFixedTime(new Date("2026-12-30T12:00:00"));
     await openApp(page);
     await withSession(page, (s) => s.shell.commands.setHandedness("left"));
     await page.getByRole("button", { name: "Settings" }).click();
