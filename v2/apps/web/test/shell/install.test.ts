@@ -17,6 +17,24 @@ interface Manifest {
   icons: { src: string; sizes: string; type: string; purpose?: string }[];
 }
 
+describe("what the page says before its scripts run", () => {
+  const content = (name: string): string => new RegExp(`<meta (?:name|property)="${name}" content="([^"]*)"`).exec(html)?.[1] ?? "";
+
+  it("has a title, a description and a picture for link previews and search engines, and words where scripts are off", () => {
+    expect(/<title>([^<]*)<\/title>/.exec(html)?.[1]).toBe(content("og:title"));
+    expect(content("description")).toBe(content("og:description"));
+    // A longer one is cut off in a list of results.
+    expect(content("description").length).toBeGreaterThan(50);
+    expect(content("description").length).toBeLessThanOrEqual(155);
+    expect(html).toMatch(/<noscript>[\s\S]*Guitar Pro[\s\S]*<\/noscript>/);
+    // A preview takes a whole address only, and the size it is told.
+    const image = new URL(content("og:image"));
+    expect(image.origin).toBe(new URL(content("og:url")).origin);
+    const png = readFileSync(web(`public${image.pathname}`));
+    expect([png.readUInt32BE(16), png.readUInt32BE(20)].map(String)).toEqual([content("og:image:width"), content("og:image:height")]);
+  });
+});
+
 describe("the Home Screen install (CX-06)", () => {
   const manifest = JSON.parse(readFileSync(web("public/manifest.webmanifest"), "utf8")) as Manifest;
 
