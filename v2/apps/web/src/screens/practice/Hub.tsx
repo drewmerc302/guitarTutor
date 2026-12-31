@@ -31,7 +31,7 @@ const GROUPS: readonly { name: string; topics: readonly { topic: Topic; line: st
     name: "Play in time",
     topics: [
       { topic: "progressions", line: "Strum common chord changes, like a 12-bar blues. The next chord is always shown." },
-      { topic: "metronome", line: "A click with silent bars and a timer. Tune up by ear, or let it listen to your guitar." },
+      { topic: "metronome", line: "Play to a click or drums. Silent bars, a timer, and a tuner that can listen." },
       { topic: "keys", line: "Notes, chords, scales and arpeggios through every key in cycle 4, up the whole neck." },
     ],
   },
