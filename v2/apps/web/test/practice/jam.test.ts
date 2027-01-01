@@ -29,8 +29,18 @@ describe("the Jam page", () => {
   it("has each choice as one group with one of them checked", async () => {
     const page = draw(JamPage, (await sessionRig()).session);
     const groups = all(page, (t) => t.attrs["role"] === "radiogroup");
-    expect(groups.map((g) => g.attrs["aria-label"]).sort()).toEqual(["Chords", "Key", "Land on the next chord&#x27;s", "Minor or major", "Names", "Show", "Where on the neck"]);
+    expect(groups.map((g) => g.attrs["aria-label"]).sort()).toEqual(["Chords", "Key", "Land on the next chord&#x27;s", "Minor or major", "Names", "Show", "Style", "Where on the neck"]);
     for (const g of groups) expect(all(g, (t) => t.attrs["aria-checked"] === "true"), g.attrs["aria-label"]).toHaveLength(1);
+  });
+
+  it("has the twelve bars of a blues, with the one of now and the next one marked", async () => {
+    const { session } = await sessionRig();
+    session.jam.commands.setStyle("shuffle");
+    const page = draw(JamPage, session);
+    expect(words(all(page, (t) => t.name === "h2")[0]!)).toBe("Blues shuffle in A minor, 92 bpm");
+    const chords = all(part(page, "chords")[0]!, (t) => t.name === "button");
+    expect(chords).toHaveLength(12);
+    expect(chords.map((c) => c.attrs["data-at"]).slice(0, 6)).toEqual(["now", undefined, undefined, undefined, "next", undefined]);
   });
 
   it("says why there is no sound, and where a tuning has no boxes keeps the chords", async () => {

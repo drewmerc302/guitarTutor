@@ -138,6 +138,47 @@ describe("the Jam page's band", () => {
     expect(jam.getState().chords.map((c) => c.name)).toEqual(["E", "B", "C#m", "A"]);
   });
 
+  it("changes to a blues shuffle from its top, at its own tempo and in the same key, while it plays, and keeps it", async () => {
+    const { jam, world, bands: made, subjects, session } = await jamRig();
+    jam.commands.setKey(note("A"), false);
+    jam.commands.toRound(6);
+    await jam.commands.start();
+    jam.commands.setStyle("shuffle");
+    expect(jam.getState()).toMatchObject({ playing: "yes", style: "shuffle", title: "Blues shuffle in A major", tempo: 92, progression: "twelve-bar-blues", at: { round: 0, chord: 0, beat: 0 }, heading: "A minor pentatonic, box 1, frets 5 to 8" });
+    expect(jam.getState().chords).toHaveLength(12);
+    expect(jam.getState().form.map((r) => r.name)).toEqual(["Groove", "Piano", "Full band", "Stops", "Full band"]);
+    expect(made.map((b) => b.ended)).toEqual([true, false]);
+    expect(made[1]!.bpm).toBe(92);
+    // Four bars of one chord are one change, and where to land is shown in the last of them.
+    expect(jam.getState()).toMatchObject({ next: { chord: 4, beats: 16 }, neck: { goals: [] } });
+    world.advance(((3 * 4 * 60) / 92) * 1000 + 300);
+    expect(made[1]!.played.some((p) => p.note.player === "boogie")).toBe(true);
+    expect(jam.getState().neck?.goals.map((g) => g.label)).toContain("D");
+    // After the last round it begins again.
+    jam.commands.toRound(4);
+    world.advance(((48 * 60) / 92) * 1000 + 400);
+    expect(jam.getState().at.round).toBe(0);
+    jam.commands.pause();
+    jam.commands.setShow("triads");
+    jam.commands.toChord(0);
+    expect(jam.getState().heading).toBe("A7: A C# E, strings 1 to 3");
+    jam.commands.setKey(note("A"), true);
+    expect(jam.getState()).toMatchObject({ progression: "minor-blues", title: "Blues shuffle in A minor" });
+    await session.flush();
+    const again = await jamRig({ subjects });
+    expect(again.jam.getState()).toMatchObject({ style: "shuffle", progression: "minor-blues", tempo: 92 });
+    again.jam.commands.setStyle("ballad");
+    expect(again.jam.getState()).toMatchObject({ style: "ballad", tempo: 73, progression: "minor-rock-loop" });
+  });
+
+  it("takes what was kept before there were styles as a ballad", async () => {
+    const probe = await jamRig();
+    probe.jam.commands.setTempo(80);
+    const [name] = [...probe.subjects.keys()].filter((k) => k.includes("jam"));
+    const text = '{"key":{"tonic":{"letter":"E","accidental":0},"mode":"ionian"},"progression":"fifties","tempo":66}';
+    expect((await jamRig({ subjects: new Map([[name!, text]]) })).jam.getState()).toMatchObject({ style: "ballad", title: "Ballad in E major", progression: "fifties", tempo: 66 });
+  });
+
   it("moves to the next box with every round when asked to, and stays on one that is chosen", async () => {
     const { jam } = await jamRig();
     jam.commands.setBoxMoves(true);

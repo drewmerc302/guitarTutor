@@ -1633,6 +1633,7 @@ export type TunerFacade = Facade<TunerState, TunerCommands>;
 
 /** The players that can be turned off. */
 export type JamPart = "drums" | "bass" | "keys" | "guitars";
+export type JamStyle = "ballad" | "shuffle";
 export type JamShow = "scale" | "triads";
 /** Which note of the next chord to land on. */
 export type JamLand = "root" | "third" | "closest";
@@ -1671,6 +1672,10 @@ export interface JamState {
   playing: "no" | "loading" | "yes";
   /** Why it does not play. */
   problem: string | null;
+  style: JamStyle;
+  styles: readonly Option<JamStyle>[];
+  /** What is played, and the key: "Ballad in A minor". */
+  title: string;
   tonic: NoteName;
   minor: boolean;
   tonics: readonly { note: NoteName; label: string; on: boolean }[];
@@ -1708,6 +1713,8 @@ export interface JamCommands {
   /** Stops it where it is. */
   pause(): void;
   backToStart(): void;
+  /** From its top, at the tempo and with the chords it opens on, in the same key. */
+  setStyle(style: JamStyle): void;
   setKey(tonic: NoteName, minor: boolean): void;
   setProgression(id: string): void;
   /** 40 to 200. */

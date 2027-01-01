@@ -1,7 +1,8 @@
 /**
  * The band of the Jam page: a player for each part, on the stage they share (stage.ts). What they play is given to it
- * as notes in beats (session/jamBallad.ts writes them); how it sounds is made here: the amps, the electric piano with
- * its sway from side to side, the echo of the picked guitar, and hands that are never quite the same twice.
+ * as notes in beats (session/jamBallad.ts and jamShuffle.ts write them); how it sounds is made here: the amps, the
+ * electric piano with its sway from side to side, the organ and its turning speaker, and hands that are never quite the
+ * same twice.
  */
 
 import { roomImpulse } from "./amp";
@@ -26,12 +27,18 @@ interface Held extends Played {
 export type BandNote =
   | (Played & { readonly player: "drums"; readonly piece: KitPiece; /** 0 to 1. */ readonly velocity: number; /** Seconds behind the beat. */ readonly late?: number })
   | (Held & { readonly player: "bass" | "picked"; /** 0 to 1. */ readonly level: number })
-  | (Held & { readonly player: "keys"; /** 1 to 127. */ readonly velocity: number; /** Seconds after the first note of its chord. */ readonly late?: number })
+  | (Held & { readonly player: "keys"; /** 1 to 127. */ readonly velocity: number; /** Seconds after the first note of its chord. */ readonly late?: number; /** Of how loud it is otherwise, where it stands further back. */ readonly level?: number })
   /** A chord through the loud amps, played twice, once on each side. */
   | (Played & { readonly player: "crunch"; readonly midis: readonly number[]; readonly beats: number; readonly level: number })
-  | (Held & { readonly player: "pad" });
+  | (Held & { readonly player: "pad" })
+  /** Two or three strings through an amp that is about to break up; `muted` with the heel of the hand on them. */
+  | (Played & { readonly player: "boogie"; readonly midis: readonly number[]; readonly beats: number; readonly level: number; readonly muted: boolean })
+  /** A short clean chord; `up` is from the thin strings to the thick ones. */
+  | (Played & { readonly player: "chop"; readonly midis: readonly number[]; readonly beats: number; readonly level: number; readonly up: boolean })
+  /** A held chord that swells or dies from one level to the other; `fast` sets the speed its speaker turns at from here on. */
+  | (Played & { readonly player: "organ"; readonly midis: readonly number[]; readonly beats: number; readonly from: number; readonly level: number; readonly fast?: boolean });
 
-const PART_OF: Readonly<Record<BandNote["player"], BandPart>> = { drums: "drums", bass: "bass", keys: "keys", pad: "keys", picked: "guitars", crunch: "guitars" };
+const PART_OF: Readonly<Record<BandNote["player"], BandPart>> = { drums: "drums", bass: "bass", keys: "keys", pad: "keys", organ: "keys", picked: "guitars", crunch: "guitars", boogie: "guitars", chop: "guitars" };
 
 export type BandParts = Readonly<Record<BandPart, boolean>>;
 
@@ -51,7 +58,18 @@ const AHEAD = 0.006;
 const END_SECONDS = 0.03;
 const TAKEN_DOWN_MS = 500;
 
+/** The organ's drawbars: how much there is of each multiple of the note an octave down. Three are out, and a little of the rest. */
+const DRAWBARS = [0, 0.8, 1, 0.72, 0.32, 0, 0.1, 0, 0.07] as const;
+/** How fast the organ's speaker turns, slow and fast, in turns a second. */
+const TURNS = [0.8, 6.4] as const;
+
 const KIT_LEVELS: Readonly<Record<KitPiece, number>> = { kick: 1, snare: 1, "hat-closed": 0.5, "hat-open": 0.42, ride: 0.5, crash: 0.62, "tom-high": 0.95, "tom-low": 1 };
+
+/** Made at the first call: a style that leaves a player out does not carry its amp. */
+function once<T>(make: () => T): () => T {
+  let made: { it: T } | undefined;
+  return () => (made ??= { it: make() }).it;
+}
 
 export function createBand(ctx: BaseAudioContext, set: SampleSet, piano: readonly KeysSample[], to: AudioNode, options: { readonly bpm: number; readonly parts: BandParts }): Band {
   const { gain, eq, pan, shape, chain } = toolsFor(ctx);
@@ -151,6 +169,63 @@ export function createBand(ctx: BaseAudioContext, set: SampleSet, piano: readonl
   const padIn = into("keys", padTone);
   const padSides = [[-9, -0.7], [0, 0], [8, 0.7]].map(([cents = 0, at = 0]) => ({ cents, to: pan(at, padIn) }));
 
+  // The shuffle guitar: an amp that is about to break up, in the small room, left of the middle.
+  const boogieAmp = once(() => {
+    const end = gain(0.39, pan(-0.55, stage.master));
+    end.connect(gain(0.22, stage.room));
+    const cabinet = chain(eq("highpass", 95), eq("peaking", 180, 1, 1.5), eq("peaking", 450, 0.9, -3), eq("peaking", 2100, 1, 4), eq("lowpass", 4600, 0.8), end);
+    const near = ctx.createConvolver();
+    near.buffer = smallBuffer;
+    chain(cabinet, near, gain(0.16), end);
+    return into("guitars", chain(eq("highpass", 110), eq("peaking", 800, 0.7, 3), shape((x) => (Math.tanh(3.4 * x + 0.18) - Math.tanh(0.18)) / 1.1), cabinet));
+  });
+
+  // The short chords: a clean amp on the right, with the one quick echo of a tape.
+  const chopAmp = once(() => {
+    const end = gain(0.68, pan(0.55, stage.master));
+    end.connect(gain(0.4, stage.room));
+    const cabinet = eq("lowpass", 5200);
+    cabinet.connect(end);
+    const tape = ctx.createDelay(0.5);
+    tape.delayTime.value = 0.115;
+    chain(cabinet, tape, eq("lowpass", 2600), gain(0.22), end);
+    return into("guitars", chain(eq("highpass", 180), shape((x) => Math.tanh(2 * x) / 1.6), eq("peaking", 420, 0.8, -3), eq("peaking", 2600, 0.9, 3), cabinet));
+  });
+
+  // The organ, made in code. Its speaker turns: the sound comes nearer and goes away, which bends it a little, and
+  // moves from side to side.
+  const organ = once(() => {
+    const end = gain(0.25, stage.master);
+    end.connect(gain(0.5, stage.room));
+    const side = ctx.createStereoPanner();
+    side.connect(end);
+    const nearness = gain(0.86, side);
+    const horn = ctx.createDelay(0.05);
+    horn.delayTime.value = 0.004;
+    horn.connect(nearness);
+    const speeds = TURNS.map((hz, i) => {
+      const o = ctx.createOscillator();
+      o.frequency.value = hz;
+      o.start();
+      running.push(o);
+      const amount = gain(i === 0 ? 1 : 0);
+      o.connect(amount);
+      amount.connect(gain(0.00042)).connect(horn.delayTime);
+      amount.connect(gain(0.5)).connect(side.pan);
+      amount.connect(gain(0.13)).connect(nearness.gain);
+      return amount;
+    });
+    return {
+      input: into("keys", chain(shape((x) => Math.tanh(1.7 * x) / 1.5), eq("highpass", 150), eq("peaking", 900, 0.8, 2), eq("lowpass", 4200), horn)),
+      wave: ctx.createPeriodicWave(new Float32Array(DRAWBARS.length), Float32Array.from(DRAWBARS), { disableNormalization: true }),
+      /** It takes a while to come up to speed, and longer to slow down. */
+      turn(at: number, fast: boolean): void {
+        speeds[0]?.gain.setTargetAtTime(fast ? 0 : 1, at, 0.5);
+        speeds[1]?.gain.setTargetAtTime(fast ? 1 : 0, at, fast ? 0.45 : 0.8);
+      },
+    };
+  });
+
   const turns = new Map<string, number>();
   const turn = <T>(key: string, list: readonly T[]): T | undefined => {
     const n = turns.get(key) ?? 0;
@@ -188,14 +263,24 @@ export function createBand(ctx: BaseAudioContext, set: SampleSet, piano: readonl
     if (wanted === "hat-open") openHat = { level, at: t };
   }
 
-  function plucked(key: string, samples: readonly PitchedSample[], midi: number, at: number, seconds: number, loudness: number, to: AudioNode, { soft = false, cents = 0, release = 0.06 }: { soft?: boolean; cents?: number; release?: number } = {}): void {
+  function plucked(key: string, samples: readonly PitchedSample[], midi: number, at: number, seconds: number, loudness: number, to: AudioNode, { soft = false, cents = 0, release = 0.06, darkens }: { soft?: boolean; cents?: number; release?: number; /** From and to so many Hz, with a time constant: a string that is damped loses its top first. */ darkens?: readonly [number, number, number] } = {}): void {
     const { sampleMidi, shift } = nearestSampleMidi(midi, samples.map((s) => s.midi));
     const sample = samples.find((s) => s.midi === sampleMidi);
     if (sample === undefined) return;
     const take = turn(`${key} ${String(sampleMidi)}`, (soft ? sample.soft : undefined) ?? sample.loud ?? [sample.buffer]);
     if (take === undefined) return;
-    const { source, level } = voice(take, 2 ** ((shift + cents / 100) / 12), to);
     const t = Math.max(0, at);
+    const top = darkens === undefined ? undefined : eq("lowpass", darkens[0], 0.8);
+    top?.connect(to);
+    const { source, level } = voice(take, 2 ** ((shift + cents / 100) / 12), top ?? to);
+    if (top !== undefined && darkens !== undefined) {
+      top.frequency.setValueAtTime(Math.min(darkens[0], ctx.sampleRate / 2 - 1), t);
+      top.frequency.setTargetAtTime(darkens[1], t, darkens[2]);
+      source.onended = () => {
+        level.disconnect();
+        top.disconnect();
+      };
+    }
     level.gain.setValueAtTime(0, t);
     level.gain.linearRampToValueAtTime(loudness, t + 0.002);
     level.gain.setValueAtTime(loudness, t + Math.max(0.01, seconds));
@@ -204,14 +289,14 @@ export function createBand(ctx: BaseAudioContext, set: SampleSet, piano: readonl
     source.stop(t + Math.max(0.01, seconds) + release + 0.01);
   }
 
-  function key({ midi, beats, velocity, late = 0 }: Extract<BandNote, { player: "keys" }>, at: number): void {
+  function key({ midi, beats, velocity, late = 0, level: back = 1 }: Extract<BandNote, { player: "keys" }>, at: number): void {
     const hard = Math.max(20, Math.min(127, velocity + 5 * loose()));
     const sample = keysSample(piano, midi, hard);
     if (sample === undefined) return;
     const { source, level } = voice(sample.buffer, 2 ** ((midi - sample.midi) / 12), keysIn);
     source.loop = true;
     [source.loopStart, source.loopEnd] = sample.loop;
-    const loudness = (hard / 127) ** 1.3 * 0.42;
+    const loudness = (hard / 127) ** 1.3 * 0.42 * back;
     const t = Math.max(0, at + late + AHEAD + 0.006 * loose());
     const seconds = beats * beat;
     level.gain.setValueAtTime(loudness, t);
@@ -245,6 +330,39 @@ export function createBand(ctx: BaseAudioContext, set: SampleSet, piano: readonl
     });
   }
 
+  function boogie({ midis, beats, level, muted }: Extract<BandNote, { player: "boogie" }>, at: number): void {
+    const t = at + AHEAD + 0.005 * loose();
+    const loudness = level * (1 + 0.08 * loose());
+    midis.forEach((midi, i) => plucked("boogie", set.guitar, midi, t + i * 0.006, beats * beat, loudness, boogieAmp(), { release: 0.045, cents: loose(), darkens: muted ? [3400, 950, 0.05] : [5600, 3000, 0.25] }));
+  }
+
+  function chop({ midis, beats, level, up }: Extract<BandNote, { player: "chop" }>, at: number): void {
+    const t = at + AHEAD + 0.004 * loose();
+    const loudness = level * (1 + 0.08 * loose());
+    midis.forEach((midi, i) => plucked("chop", set.guitar, midi, t + (up ? midis.length - 1 - i : i) * 0.007, beats * beat, loudness, chopAmp(), { soft: level < 0.3, release: 0.05 }));
+  }
+
+  function drawn({ midis, beats, from, level, fast }: Extract<BandNote, { player: "organ" }>, at: number): void {
+    const { input, wave, turn: speed } = organ();
+    const t = Math.max(0, at + AHEAD);
+    const end = t + beats * beat;
+    if (fast !== undefined) speed(t, fast);
+    for (const midi of midis) {
+      const o = ctx.createOscillator();
+      o.setPeriodicWave(wave);
+      o.frequency.value = 220 * 2 ** ((midi - 69) / 12);
+      const g = gain(0, input);
+      g.gain.setValueAtTime(0, t);
+      g.gain.linearRampToValueAtTime(from * 0.22, t + 0.007);
+      g.gain.linearRampToValueAtTime(level * 0.22, Math.max(t + 0.01, end - 0.03));
+      g.gain.linearRampToValueAtTime(0, end);
+      o.connect(g);
+      o.onended = () => g.disconnect();
+      o.start(t);
+      o.stop(end + 0.02);
+    }
+  }
+
   let ended = false;
   return {
     play(notes, origin) {
@@ -268,6 +386,15 @@ export function createBand(ctx: BaseAudioContext, set: SampleSet, piano: readonl
             break;
           case "crunch":
             crunch(note, at);
+            break;
+          case "boogie":
+            boogie(note, at);
+            break;
+          case "chop":
+            chop(note, at);
+            break;
+          case "organ":
+            drawn(note, at);
             break;
           case "pad":
             held(note.midi, Math.max(0, at), note.beats * beat);

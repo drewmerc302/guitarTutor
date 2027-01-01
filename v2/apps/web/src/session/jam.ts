@@ -1,28 +1,42 @@
 /**
- * The band to play over: the key, the chords and the tempo of a ballad, where it is in them, and what the neck shows
+ * The band to play over: its style, the key, the chords and the tempo, where it is in them, and what the neck shows
  * meanwhile. It plans what sounds a little ahead on the clock of the audio, and says where it is by what is heard.
  */
 
-import type { Instrument, Key, NoteName } from "@gt/contracts";
+import type { ChordSymbol, Instrument, Key, NoteName } from "@gt/contracts";
 import { neckVM } from "@gt/viewmodels";
 import { MAX_LATE_SECONDS, visualAudioTime, type Band, type BandNote } from "../audio";
 import { HIDDEN_LOOKAHEAD_SECONDS, LOOKAHEAD_SECONDS, SCHEDULER_TICK_MS, START_LEAD_SECONDS } from "../transport";
 import type { Core } from "./core";
 import type { MakeBand } from "./deps";
 import { BALLAD, BALLAD_AGAIN, BEATS_TO_A_BAR, balladRound } from "./jamBallad";
+import { SHUFFLE, SHUFFLE_AGAIN, shuffleRound } from "./jamShuffle";
 import { JAM_FRETS, isMinorKey, jamBoxes, jamPicture, jamProgressions, jamSong } from "./jamSong";
 import { FIRST_KEY, readJson, readKey } from "./keys";
 import { noteText, rootRow, usualRoot } from "./music";
 import { createMemo, createView, type View } from "./store";
-import type { JamCommands, JamFacade, JamNeckState, JamPart, JamState } from "./types";
+import type { JamCommands, JamFacade, JamNeckState, JamPart, JamState, JamStyle } from "./types";
 import { pc } from "@gt/theory";
 
-/** The tempos a ballad can be played at. */
+/** The tempos the band can play at. */
 export const SLOWEST_JAM = 40;
 export const FASTEST_JAM = 200;
-/** The tempo it opens on. */
-const BALLAD_TEMPO = 73;
-const ROUNDS = BALLAD.length;
+interface Style {
+  name: string;
+  /** The tempo it opens on. */
+  tempo: number;
+  form: JamState["form"];
+  /** The round it goes on from after the last one. */
+  again: number;
+  /** What the band plays in a round. */
+  round(chords: readonly ChordSymbol[], key: Key, round: number): readonly BandNote[];
+}
+const STYLES: Readonly<Record<JamStyle, Style>> = {
+  ballad: { name: "Ballad", tempo: 73, form: BALLAD, again: BALLAD_AGAIN, round: balladRound },
+  shuffle: { name: "Blues shuffle", tempo: 92, form: SHUFFLE, again: SHUFFLE_AGAIN, round: shuffleRound },
+};
+const STYLE_IDS: readonly JamStyle[] = ["ballad", "shuffle"];
+const STYLE_ROW = STYLE_IDS.map((value) => ({ value, label: STYLES[value].name }));
 /** Beats a position may be short of a beat and still be on it: sums of seconds are never exact. */
 const NEARLY = 1e-6;
 const NO_SOUND = "The band's sounds could not be loaded. Check the connection and press Start again.";
@@ -31,6 +45,7 @@ const PARTS: readonly JamPart[] = ["drums", "bass", "keys", "guitars"];
 
 /** What is kept of the page between two visits. */
 interface Choice {
+  style: JamStyle;
   key: Key;
   progression: string;
   tempo: number;
@@ -53,10 +68,12 @@ function readChoice(text: string | null): Choice {
   const key = readKey(had.key) ?? FIRST_KEY;
   const parts = (typeof had.parts === "object" && had.parts !== null ? had.parts : {}) as Partial<Record<JamPart, unknown>>;
   const minor = isMinorKey(key);
+  const style = one(had.style, STYLE_IDS);
   return {
+    style,
     key: keyOf(key.tonic, minor),
-    progression: one(had.progression, jamProgressions(minor).map((p) => p.value)),
-    tempo: typeof had.tempo === "number" && Number.isFinite(had.tempo) ? clampTempo(had.tempo) : BALLAD_TEMPO,
+    progression: one(had.progression, jamProgressions(style, minor).map((p) => p.value)),
+    tempo: typeof had.tempo === "number" && Number.isFinite(had.tempo) ? clampTempo(had.tempo) : STYLES[style].tempo,
     parts: { drums: parts.drums !== false, bass: parts.bass !== false, keys: parts.keys !== false, guitars: parts.guitars !== false },
     show: one(had.show, ["scale", "triads"]),
     land: one(had.land, ["root", "third", "closest"]),
@@ -65,9 +82,6 @@ function readChoice(text: string | null): Choice {
     boxMoves: had.boxMoves === true,
   };
 }
-
-/** The round that sounds as the n-th: after the last one it goes on without the intro. */
-const roundOf = (n: number): number => (n < ROUNDS ? n : BALLAD_AGAIN + ((n - ROUNDS) % (ROUNDS - BALLAD_AGAIN)));
 
 /** The band while it plays. All beats are counted from the top, on and on. */
 interface Run {
@@ -115,9 +129,14 @@ export function createJam(core: Core, { quiet, log }: JamDeps): Jam {
   let shown = -1;
 
   const runtime = (): ReturnType<typeof deps.audio>["runtime"] => deps.audio().runtime;
-  const song = (): ReturnType<typeof jamSong> => memo("song", [choice.key, choice.progression], () => jamSong(choice.key, choice.progression));
+  const song = (): ReturnType<typeof jamSong> => memo("song", [choice.style, choice.key, choice.progression], () => jamSong(choice.style, choice.key, choice.progression));
+  /** The round that sounds as the n-th: after the last one it goes on from an earlier one, a ballad without its intro. */
+  const roundOf = (n: number): number => {
+    const { form, again } = STYLES[choice.style];
+    return n < form.length ? n : again + ((n - form.length) % (form.length - again));
+  };
   const roundBeats = (): number => song().chords.length * BEATS_TO_A_BAR;
-  const title = (): string => `Ballad in ${noteText(choice.key.tonic)} ${isMinorKey(choice.key) ? "minor" : "major"}`;
+  const title = (): string => `${STYLES[choice.style].name} in ${noteText(choice.key.tonic)} ${isMinorKey(choice.key) ? "minor" : "major"}`;
 
   /** The beat that is heard now. */
   function beatNow(): number {
@@ -129,7 +148,7 @@ export function createJam(core: Core, { quiet, log }: JamDeps): Jam {
 
   const notesOf = (round: number): readonly BandNote[] => {
     const { chords, key } = song();
-    return memo(`round ${String(round)}`, [chords, key], () => balladRound(chords.map((c) => c.symbol), key, round));
+    return memo(`round ${String(round)}`, [chords, key], () => STYLES[choice.style].round(chords.map((c) => c.symbol), key, round));
   };
 
   /** Hands the band the notes up to a little ahead of the clock. What a late tick has missed is left out. */
@@ -273,14 +292,22 @@ export function createJam(core: Core, { quiet, log }: JamDeps): Jam {
       movesFrom = 0;
       over(() => void (stands = 0));
     },
+    setStyle(style) {
+      if (style === choice.style || !STYLE_IDS.includes(style)) return;
+      movesFrom = 0;
+      over(() => {
+        stands = 0;
+        keep({ style, tempo: STYLES[style].tempo, progression: jamProgressions(style, isMinorKey(choice.key))[0]?.value ?? "" });
+      });
+    },
     setKey(tonic, minor) {
       const was = isMinorKey(choice.key);
       // From minor to major the key stays on its note, by the name it has there.
       const key = keyOf(was === minor ? tonic : usualRoot(pc(tonic), minor).note, minor);
-      resing({ key, ...(was === minor ? {} : { progression: jamProgressions(minor)[0]?.value ?? "" }) });
+      resing({ key, ...(was === minor ? {} : { progression: jamProgressions(choice.style, minor)[0]?.value ?? "" }) });
     },
     setProgression(id) {
-      if (jamProgressions(isMinorKey(choice.key)).some((p) => p.value === id)) resing({ progression: id });
+      if (jamProgressions(choice.style, isMinorKey(choice.key)).some((p) => p.value === id)) resing({ progression: id });
     },
     setTempo(bpm) {
       const tempo = clampTempo(bpm);
@@ -305,7 +332,7 @@ export function createJam(core: Core, { quiet, log }: JamDeps): Jam {
       over(() => void (stands = Math.floor(stands / roundBeats() + NEARLY) * roundBeats() + index * BEATS_TO_A_BAR));
     },
     toRound(index) {
-      if (!Number.isInteger(index) || index < 0 || index >= ROUNDS) return;
+      if (!Number.isInteger(index) || index < 0 || index >= STYLES[choice.style].form.length) return;
       over(() => void (stands = index * roundBeats()));
     },
     setShow(show) {
@@ -381,16 +408,19 @@ export function createJam(core: Core, { quiet, log }: JamDeps): Jam {
     return {
       playing: run !== undefined ? "yes" : loading ? "loading" : "no",
       problem,
+      style: choice.style,
+      styles: STYLE_ROW,
+      title: title(),
       tonic,
       minor,
       tonics: memo("tonics", [tonic, minor], () => rootRow(tonic, minor)),
       keyLabel: label,
-      progressions: memo("progressions", [minor], () => jamProgressions(minor)),
+      progressions: memo("progressions", [choice.style, minor], () => jamProgressions(choice.style, minor)),
       progression: choice.progression,
       tempo: choice.tempo,
       parts: choice.parts,
       chords: memo("chords", [now], () => now.chords.map(({ name, numeral, tones }) => ({ name, numeral, notes: tones.map((t) => t.name).join(" ") }))),
-      form: BALLAD,
+      form: STYLES[choice.style].form,
       at: memo("at", [roundOf(passed), chord, inBar], () => ({ round: roundOf(passed), chord, beat: inBar })),
       next: memo("next", [goal, bars, inBar], () => ({ chord: goal, beats: bars * BEATS_TO_A_BAR - inBar })),
       show: choice.show,
@@ -401,7 +431,7 @@ export function createJam(core: Core, { quiet, log }: JamDeps): Jam {
       boxMoves: choice.boxMoves,
       heading:
         choice.show === "triads" && sings !== undefined
-          ? `${sings.name}: ${sings.tones.map((t) => t.name).join(" ")}, strings 1 to 3`
+          ? `${sings.name}: ${sings.tones.slice(0, 3).map((t) => t.name).join(" ")}, strings 1 to 3`
           : neck === null
             ? now.scale.name
             : `${now.scale.name}, box ${String(box)}, frets ${String(neck.from)} to ${String(neck.to)}`,

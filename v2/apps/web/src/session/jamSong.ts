@@ -1,14 +1,18 @@
 /** What the Jam page plays over: the chords of a key, the scale over them, and where on the neck both of them are. Pure. */
 
-import type { ChordSymbol, Instrument, Key, NoteName, ScaleId, TriadVoicing } from "@gt/contracts";
+import type { ChordSymbol, Instrument, Key, NoteName, ScaleId, TriadQualityId, TriadVoicing } from "@gt/contracts";
 import { noteAt, positions, triadVoicings } from "@gt/fretboard";
 import { CHORDS, PROGRESSION_PRESETS, SCALES, pc, resolvePreset, romanNumeral, spellChord } from "@gt/theory";
 import { chordDegrees, chordText, isTriad, noteAtDegree, noteText } from "./music";
-import type { JamLand, JamMove, JamNames, JamNote, JamShow, JamSpot } from "./types";
+import type { JamLand, JamMove, JamNames, JamNote, JamShow, JamSpot, JamStyle } from "./types";
 
-/** The progressions to choose from, in a minor key and in a major one: of triads that are major or minor, a bar each. */
-const MINOR = ["minor-rock-loop", "minor-climb", "minor-circle"] as const;
-const MAJOR = ["four-chord-pop", "fifties", "three-chord"] as const;
+/** The progressions to choose from in each style, in a minor key and in a major one, a bar to a chord. */
+const PROGRESSIONS: Readonly<Record<JamStyle, Readonly<Record<"minor" | "major", readonly string[]>>>> = {
+  ballad: { minor: ["minor-rock-loop", "minor-climb", "minor-circle"], major: ["four-chord-pop", "fifties", "three-chord"] },
+  shuffle: { minor: ["minor-blues"], major: ["twelve-bar-blues", "twelve-bar-quick-change"] },
+};
+/** Names that are shorter here, where the other ones of the style are beside them. */
+const SHORT_NAMES: Readonly<Record<string, string>> = { "twelve-bar-quick-change": "Quick change" };
 
 /** The highest fret the page shows. */
 export const JAM_FRETS = 15;
@@ -17,11 +21,11 @@ const STEP = 2;
 
 export const isMinorKey = (key: Key): boolean => SCALES[key.mode].intervals.includes(3);
 
-/** The progressions of a key, the first one the one it opens on. */
-export function jamProgressions(minor: boolean): { value: string; label: string }[] {
-  return (minor ? MINOR : MAJOR).flatMap((id) => {
+/** The progressions of a style in a key, the first one the one it opens on. */
+export function jamProgressions(style: JamStyle, minor: boolean): { value: string; label: string }[] {
+  return PROGRESSIONS[style][minor ? "minor" : "major"].flatMap((id) => {
     const preset = PROGRESSION_PRESETS.find((p) => p.id === id);
-    return preset === undefined ? [] : [{ value: id, label: preset.name.replace(/ \([^)]*\)$/, "") }];
+    return preset === undefined ? [] : [{ value: id, label: SHORT_NAMES[id] ?? preset.name.replace(/ \([^)]*\)$/, "") }];
   });
 }
 
@@ -49,9 +53,9 @@ export interface JamSong {
 const tone = (note: NoteName, step: string): Tone => ({ pitch: pc(note), name: noteText(note), step });
 
 /** The chords of a progression in a key, and its pentatonic over them. */
-export function jamSong(key: Key, progression: string): JamSong {
+export function jamSong(style: JamStyle, key: Key, progression: string): JamSong {
   const minor = isMinorKey(key);
-  const ids = jamProgressions(minor).map((p) => p.value);
+  const ids = jamProgressions(style, minor).map((p) => p.value);
   const preset = PROGRESSION_PRESETS.find((p) => p.id === (ids.includes(progression) ? progression : ids[0]));
   const resolved = preset === undefined ? undefined : resolvePreset(preset, key);
   if (resolved?.ok !== true) throw new Error("jam: a progression of the page has no chords in this key");
@@ -65,12 +69,14 @@ export function jamSong(key: Key, progression: string): JamSong {
       tones: spelled.ok ? spelled.value.map((note, i) => tone(note, i === 0 ? "R" : (degrees[i] ?? ""))) : [],
     };
   });
-  const id: ScaleId = minor ? "minor-pentatonic" : "major-pentatonic";
-  const steps = minor ? ["1", "b3", "4", "5", "b7"] : ["1", "2", "3", "5", "6"];
+  // A blues is played with the minor one over major chords too: that is its sound.
+  const dark = minor || style === "shuffle";
+  const id: ScaleId = dark ? "minor-pentatonic" : "major-pentatonic";
+  const steps = dark ? ["1", "b3", "4", "5", "b7"] : ["1", "2", "3", "5", "6"];
   return {
     key,
     chords,
-    scale: { id, name: `${noteText(key.tonic)} ${minor ? "minor" : "major"} pentatonic`, tones: steps.map((step) => tone(noteAtDegree(key, step), step)) },
+    scale: { id, name: `${noteText(key.tonic)} ${dark ? "minor" : "major"} pentatonic`, tones: steps.map((step) => tone(noteAtDegree(key, step), step)) },
   };
 }
 
@@ -118,10 +124,14 @@ function tonesIn(inst: Instrument, chord: JamChord, box: JamBox): Found[] {
 
 const middle = (notes: readonly JamSpot[]): number => notes.reduce((sum, n) => sum + n.fret, 0) / Math.max(1, notes.length);
 
+/** The triad a chord is made on: that of a seventh chord is what is left without the seventh. */
+const triadOf = (quality: ChordSymbol["quality"]): TriadQualityId | null => (isTriad(quality) ? quality : quality === "7" ? "maj" : quality === "m7" ? "m" : null);
+
 /** The triad on the three thinnest strings that is nearest to a fret. */
 function triadNear(inst: Instrument, chord: JamChord, fret: number): Found[] {
-  const { root, quality } = chord.symbol;
-  if (!isTriad(quality)) return [];
+  const { root } = chord.symbol;
+  const quality = triadOf(chord.symbol.quality);
+  if (quality === null) return [];
   const all = triadVoicings(inst, root, quality, [3, 2, 1], Math.min(JAM_FRETS, inst.frets));
   if (!all.ok) return [];
   const away = (v: TriadVoicing): number => Math.abs(middle(v.notes) - fret);

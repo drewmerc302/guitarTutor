@@ -5,15 +5,21 @@ import { describe, expect, it } from "vitest";
 import type { BandNote } from "../../src/audio/band";
 import { BALLAD, balladRound, voicingOf } from "../../src/session/jamBallad";
 import { JAM_FRETS, jamBoxes, jamPicture, jamProgressions, jamSong, type JamLook, type JamSong } from "../../src/session/jamSong";
+import { SECOND, SHUFFLE, shuffleRound, shuffleVoicing } from "../../src/session/jamShuffle";
 import { rootRow } from "../../src/session/music";
+import type { JamStyle } from "../../src/session/types";
 
 const A: NoteName = { letter: "A", accidental: 0 };
 const key = (tonic: NoteName, minor: boolean): Key => ({ tonic, mode: minor ? "aeolian" : "ionian" });
-const A_MINOR = jamSong(key(A, true), "minor-rock-loop");
-/** Every key the page has, with every progression it has there. */
-const SONGS: { name: string; song: JamSong }[] = [true, false].flatMap((minor) =>
-  rootRow(A, minor).flatMap(({ note, label }) => jamProgressions(minor).map(({ value }) => ({ name: `${label} ${minor ? "minor" : "major"}, ${value}`, song: jamSong(key(note, minor), value) }))),
-);
+const A_MINOR = jamSong("ballad", key(A, true), "minor-rock-loop");
+const A_BLUES = jamSong("shuffle", key(A, false), "twelve-bar-blues");
+/** Every key the page has, with every progression a style has there. */
+const songsOf = (style: JamStyle): { name: string; song: JamSong }[] =>
+  [true, false].flatMap((minor) =>
+    rootRow(A, minor).flatMap(({ note, label }) => jamProgressions(style, minor).map(({ value }) => ({ name: `${label} ${minor ? "minor" : "major"}, ${value}`, song: jamSong(style, key(note, minor), value) }))),
+  );
+const SONGS = songsOf("ballad");
+const BLUES = songsOf("shuffle");
 const guitar = (tuning: readonly number[] = [64, 59, 55, 50, 45, 40], capo = 0): Instrument => ({ id: "test", name: "Test", tuning, capo, frets: 24 }) as unknown as Instrument;
 const STANDARD = guitar();
 const LOOK: JamLook = { show: "scale", land: "root", names: "notes" };
@@ -41,8 +47,21 @@ describe("the songs of the Jam page", () => {
     expect(A_MINOR.scale.name).toBe("A minor pentatonic");
   });
 
+  it("have a blues of twelve bars in every key, of sevenths, with the minor pentatonic over it in major too", () => {
+    expect(BLUES).toHaveLength(36);
+    for (const { name, song } of BLUES) {
+      expect(song.chords, name).toHaveLength(12);
+      for (const c of song.chords) expect(c.tones.map((t) => t.step.replace("b", "")), `${name}: ${c.name}`).toEqual(["R", "3", "5", "7"]);
+      expect(song.scale.id, name).toBe("minor-pentatonic");
+    }
+    expect(A_BLUES.chords.map((c) => c.name).join(" ")).toBe("A7 A7 A7 A7 D7 D7 A7 A7 E7 D7 A7 E7");
+    expect(A_BLUES.scale.tones.map((t) => t.name)).toEqual(["A", "C", "D", "E", "G"]);
+    expect(jamProgressions("shuffle", false).map((p) => p.label)).toEqual(["Twelve-bar blues", "Quick change"]);
+    expect(jamSong("shuffle", key(A, true), "minor-blues").chords.map((c) => c.name).join(" ")).toBe("Am7 Am7 Am7 Am7 Dm7 Dm7 Am7 Am7 F7 E7 Am7 E7");
+  });
+
   it("have five boxes that stay within the frets of the page", () => {
-    for (const { name, song } of SONGS) {
+    for (const { name, song } of [...SONGS, ...BLUES]) {
       const boxes = jamBoxes(STANDARD, song);
       expect(boxes, name).toHaveLength(5);
       for (const b of boxes) expect(b.from >= 0 && b.to <= JAM_FRETS, `${name}: ${String(b.from)} to ${String(b.to)}`).toBe(true);
@@ -61,8 +80,15 @@ describe("the neck that follows the chords", () => {
     expect(moves).toEqual([]);
   });
 
+  it("shows the major third of a blues beside the minor one of its scale, and the third of the next chord", () => {
+    const { notes, goals } = picture(A_BLUES, 3, { land: "third" });
+    expect(notes.filter((n) => n.is === "chord").map((n) => `${place(n)} ${String(n.label)}`)).toContain("3.6 C#");
+    expect(notes.filter((n) => n.is === "scale").map((n) => `${place(n)} ${String(n.label)}`)).toContain("3.5 C");
+    expect(goals.map((g) => g.label)).toContain("F#");
+  });
+
   it("is right in every key: each note is of what it says it is, and no place is drawn twice", () => {
-    for (const { name, song } of SONGS) {
+    for (const { name, song } of [...SONGS, ...BLUES]) {
       const scale = song.scale.tones.map((t) => t.pitch);
       for (const [now, chord] of song.chords.entries()) {
         for (let box = 0; box < 5; box++) {
@@ -135,7 +161,7 @@ describe("the neck that follows the chords", () => {
 
 describe("what the band plays", () => {
   const RANGES: Readonly<Record<string, readonly [number, number]>> = { bass: [26, 43], keys: [36, 84], picked: [36, 76], pad: [48, 84], crunch: [36, 64] };
-  const midis = (n: BandNote): readonly number[] => (n.player === "drums" ? [] : n.player === "crunch" ? n.midis : [n.midi]);
+  const midis = (n: BandNote): readonly number[] => (n.player === "drums" ? [] : "midis" in n ? n.midis : [n.midi]);
 
   it("is in the key, in the range of each instrument, in order and inside its round, in every key", () => {
     for (const { name, song } of SONGS) {
@@ -170,6 +196,63 @@ describe("what the band plays", () => {
     const players = BALLAD.map((_, round) => new Set(balladRound(chords, A_MINOR.key, round).map((n) => n.player)));
     expect(players.map((p) => p.has("crunch"))).toEqual(BALLAD.map((r) => r.name === "Chorus"));
     expect(balladRound(chords, A_MINOR.key, 0)[0]!.player).toBe("keys");
+  });
+
+  it("plays a blues in every key: what each player has is in the chord or the key, in its range, in order and inside the round", () => {
+    const SHUFFLE_RANGES: Readonly<Record<string, readonly [number, number]>> = { bass: [27, 53], keys: [48, 80], organ: [52, 78], chop: [50, 80], boogie: [40, 63] };
+    for (const { name, song } of BLUES) {
+      const chords = song.chords.map((c) => c.symbol);
+      const minor = song.key.mode === "aeolian";
+      const inKey = SCALES[song.key.mode].intervals.map((i) => (pc(song.key.tonic) + i) % 12);
+      SHUFFLE.forEach((_, round) => {
+        const notes = shuffleRound(chords, song.key, round);
+        notes.forEach((n, i) => {
+          const what = `${name}, round ${String(round)}, ${n.player} at ${String(n.at)}`;
+          expect(n.at, what).toBeGreaterThanOrEqual(i === 0 ? 0 : notes[i - 1]!.at);
+          expect(n.at, what).toBeLessThan(48);
+          if (n.player === "drums") return;
+          const chord = song.chords[Math.floor(n.at / 4)]!.tones.map((t) => t.pitch);
+          // Over a seventh chord of a major blues the ninth and the sixth belong; in a minor key they have to be in it.
+          const fits = new Set([...chord, ...(minor ? inKey : [2, 9].map((i) => (chord[0]! + i) % 12))]);
+          const [low, high] = SHUFFLE_RANGES[n.player]!;
+          for (const midi of midis(n)) {
+            expect(midi >= low && midi <= high, `${what}: ${String(midi)}`).toBe(true);
+            // The bass steps into the next root from the fret beside it.
+            if (n.player !== "bass") expect(fits.has(midi % 12), `${what}: ${String(midi)}`).toBe(true);
+          }
+        });
+      });
+    }
+  });
+
+  it("swings a blues: between the beats nothing falls on the half", () => {
+    const places = new Set(SHUFFLE.flatMap((_, round) => shuffleRound(A_BLUES.chords.map((c) => c.symbol), A_BLUES.key, round).map((n) => (n.at % 1).toFixed(3))));
+    expect([...places].sort()).toEqual(["0.000", "0.333", SECOND.toFixed(3), "0.667"]);
+  });
+
+  it("leads the bass of a blues into each new root by a half step, and starts each bar on a note of its chord", () => {
+    for (const { name, song } of BLUES) {
+      const chords = song.chords.map((c) => c.symbol);
+      const roots = chords.map((c) => shuffleVoicing(c, song.key).bass);
+      const bass = shuffleRound(chords, song.key, 2).flatMap((n) => (n.player === "bass" ? [n] : []));
+      roots.forEach((root, bar) => {
+        const next = roots[(bar + 1) % roots.length]!;
+        const on = (beat: number) => bass.find((n) => n.at === bar * 4 + beat)!;
+        expect(song.chords[bar]!.tones.map((t) => t.pitch), `${name}, bar ${String(bar + 1)}`).toContain(on(0).midi % 12);
+        if (next !== root) expect(Math.abs(on(3).midi - next), `${name}, bar ${String(bar + 1)}`).toBe(1);
+      });
+    }
+  });
+
+  it("stops a blues after the first beat of four bars, and has the organ and the piano wait for their rounds", () => {
+    const round = (i: number): BandNote[] => shuffleRound(A_BLUES.chords.map((c) => c.symbol), A_BLUES.key, i);
+    const stops = round(SHUFFLE.findIndex((r) => r.name === "Stops"));
+    expect(stops.filter((n) => n.at < 15 && n.at % 4 !== 0 && n.player !== "drums")).toEqual([]);
+    expect(stops.some((n) => n.at > 16 && n.player === "boogie")).toBe(true);
+    const players = SHUFFLE.map((_, i) => new Set(round(i).map((n) => n.player)));
+    expect(players.map((p) => p.has("keys"))).toEqual([false, true, true, true, true]);
+    expect(players.map((p) => p.has("organ"))).toEqual([false, false, true, true, true]);
+    for (const p of players) expect(["drums", "bass", "boogie"].every((name) => p.has(name as BandNote["player"]))).toBe(true);
   });
 
   it("gives the piano the color a chord has in the key", () => {

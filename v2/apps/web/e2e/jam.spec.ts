@@ -58,6 +58,20 @@ test("the key, the chords and what the neck shows are chosen by hand, and are th
   await expect(page.getByRole("button", { name: "Drums" })).toHaveAttribute("aria-pressed", "false");
 });
 
+test("a blues shuffle is a press away, plays, and lands on the next chord after bars of the same one", async ({ page }) => {
+  await open(page);
+  await page.getByRole("radiogroup", { name: "Minor or major" }).getByRole("radio", { name: "Major" }).click();
+  await page.getByRole("radiogroup", { name: "Style" }).getByRole("radio", { name: "Blues shuffle" }).click();
+  await expect(page.getByRole("heading", { level: 2 })).toHaveText("Blues shuffle in A major, 92 bpm");
+  await expect(page.locator(".jam-chord strong")).toHaveText("A7 A7 A7 A7 D7 D7 A7 A7 E7 D7 A7 E7".split(" "));
+  await withSession(page, (s) => s.jam.commands.setTempo(200));
+  await go(page, "Start the band").click();
+  await expect(go(page, "Pause the band")).toBeVisible({ timeout: 20_000 });
+  await expect(page.locator('[data-part="landing-line"]')).toHaveCount(0);
+  await expect(page.locator('[data-part="neck-words"]')).toContainText("Land on D7 at", { timeout: 10_000 });
+  await expect(now(page)).toHaveText("D7");
+});
+
 test("leaving the page stops the band", async ({ page }) => {
   await open(page);
   await go(page, "Start the band").click();
@@ -86,12 +100,14 @@ for (const [name, width, height, touch] of [
   ["a tablet on its side", 1180, 820, true],
   ["a small laptop", 1280, 720, false],
 ] as const) {
-  test(`all of it is in the window on ${name}, by the rules of the controls`, async ({ page }) => {
+  for (const style of ["ballad", "shuffle"] as const) test(`all of a ${style} is in the window on ${name}, by the rules of the controls`, async ({ page }) => {
     await page.addInitScript((d) => document.addEventListener("DOMContentLoaded", () => document.documentElement.setAttribute("data-density", d)), touch ? "touch" : "mouse");
     await open(page, width, height);
+    // The longest names a blues has.
+    if (style === "shuffle") await withSession(page, (s) => (s.jam.commands.setStyle("shuffle"), s.jam.commands.setKey({ letter: "G", accidental: 1 }, true)));
     await settled(page);
     for (const opened of [true, false]) {
-      if (!opened) await go(page, "Done with the key and the chords").click();
+      if (!opened) await go(page, "Done with the style, the key and the chords").click();
       await settled(page);
       // With the key and the chords folded, as it is while the band plays, nothing is under the window.
       if (!opened || height > 800) expect(await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight)).toBeLessThanOrEqual(0);

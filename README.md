@@ -120,8 +120,10 @@ The tuner is on each of these pages and on the metronome. It plays the tone of a
 
 ### Jam
 
-- A band to solo over: drums, bass, electric piano and guitars. Pick any key, minor or major, one of three chord progressions for it, and a tempo. There is one style so far, a ballad.
-- The song builds from a quiet intro through verses and choruses, and plays on until you pause it. Press a part or a chord to go there, or turn off any player.
+- A band to solo over: drums, bass, keys and guitars. Pick a style, any key, minor or major, its chords and a tempo.
+- **Ballad:** four-chord and three-chord songs that build from a quiet intro through verses and choruses.
+- **Blues shuffle:** a twelve-bar blues, plain or with a quick change, or a minor blues. The piano and the organ join in, and then the band stops and leaves four bars to you.
+- The band plays on until you pause it. Press a part or a chord to go there, or turn off any player.
 - The neck follows the chords: the root of the chord now is dark, its other notes are yellow, and the rest of the pentatonic scale is white. Or show only the triad on the top three strings.
 - The note to land on next has a dashed blue line round it, which closes over the last bar before the chord changes. Aim for the root, the third or the closest note of the next chord.
 - Stay in one of five places on the neck, or move to another each round.
@@ -130,6 +132,9 @@ The tuner is on each of these pages and on the metronome. It plays the tone of a
   <tr>
     <td width="50%" valign="top"><img src="docs/screenshots/v2/practice-jam.png" alt="Jam: a ballad in A minor, Am now and F next, with the A minor pentatonic box 1 on the neck and a half closed line round each F to land on" /><br /><b>A ballad in A minor, with each F to land on when the chord changes</b></td>
     <td width="50%" valign="top"><img src="docs/screenshots/v2/practice-jam-triads.png" alt="Jam: the same ballad with only the A minor triad on strings 1 to 3, and the F to land on next" /><br /><b>The same ballad, with only the triad of each chord</b></td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><img src="docs/screenshots/v2/practice-jam-blues.png" alt="Jam: a blues shuffle in A major, the fourth bar of A7 now and D7 next, with the A minor pentatonic box 1, the C sharp of the chord and the two D notes to land on" /><br /><b>A twelve-bar blues, with the notes of each chord lit inside the scale</b></td>
   </tr>
 </table>
 

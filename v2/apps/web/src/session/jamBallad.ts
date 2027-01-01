@@ -37,13 +37,13 @@ export interface Voicing {
   pad: readonly number[];
 }
 
-const mod12 = (n: number): number => ((n % 12) + 12) % 12;
+export const mod12 = (n: number): number => ((n % 12) + 12) % 12;
 /** The low E of a bass, and the note its roots stay under: an octave up from there. */
 const LOW_E = 28;
 const mean = (notes: readonly number[]): number => notes.reduce((a, b) => a + b, 0) / notes.length;
 
 /** Notes of these pitch classes set close together, as near to `center` as they get. */
-function closeTo(classes: readonly number[], center: number): number[] {
+export function closeTo(classes: readonly number[], center: number): number[] {
   let best: number[] = [];
   for (const first of classes) {
     for (let low = first + 36; low < 90; low += 12) {

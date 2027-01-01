@@ -182,6 +182,30 @@
   background: var(--op-go);
 }
 
+/* A blues has twelve: the name and the beats, and the color and the frame say which is now and which is next. */
+.op .jam-chords[data-many] {
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  grid-auto-flow: row;
+  gap: 5px;
+}
+
+.op .jam-chords[data-many] .jam-chord {
+  min-height: 4.25rem;
+  padding: 10px 6px 9px;
+}
+
+.op .jam-chords[data-many] .jam-chord-head > strong {
+  font-size: 1.5rem;
+}
+
+.op .jam-chords[data-many] .jam-beats {
+  gap: 2px;
+}
+
+.op .jam-chords[data-many] :is(.jam-chord-numeral, .jam-chord-notes, .jam-tag) {
+  display: none;
+}
+
 /* ---- How it builds: each round as full as the band is ---- */
 
 .op .jam-build {
@@ -427,6 +451,20 @@
 
   .op .jam-chord-head > strong {
     font-size: 1.625rem;
+  }
+
+  /* Three lines of four bars, as a blues is written. */
+  .op .jam-chords[data-many] {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .op .jam-chords[data-many] .jam-chord {
+    min-height: 3.25rem;
+    padding-block: 6px 8px;
+  }
+
+  .op .jam-chords[data-many] .jam-chord > .jam-chord-head {
+    padding-top: 0;
   }
 
   /* The name and the notes say it; the tag needs the place. */

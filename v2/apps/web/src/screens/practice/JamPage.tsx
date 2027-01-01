@@ -17,6 +17,8 @@ const STEP = 5;
 const BEATS = [0, 1, 2, 3] as const;
 /** The line round a landing closes over the last bar before the change. */
 const CLOSES_OVER = 4;
+/** With more chords than this in a round each has only its name and its beats. */
+const MANY = 6;
 
 const SHOWS: readonly { value: JamShow; label: string }[] = [
   { value: "scale", label: "Scale" },
@@ -38,7 +40,7 @@ const PARTS: readonly { part: JamPart; label: string }[] = [
   { part: "guitars", label: "Guitars" },
 ];
 
-/** A band to play over: its key, chords and tempo, and the neck that goes with it and shows where to land on the next chord. */
+/** A band to play over: its style, key, chords and tempo, and the neck that goes with it and shows where to land on the next chord. */
 export function JamPage(): ReactNode {
   useLayoutEffect(() => void window.scrollTo(0, 0), []);
   return (
@@ -58,7 +60,7 @@ function Page(): ReactNode {
   const { jam } = useCommands();
   const playing = useJam((s) => s.playing);
   const toggle = useToggle();
-  /** The key and the chords fold away when the band starts: the neck has the room. */
+  /** The style, the key and the chords fold away when the band starts: the neck has the room. */
   const [open, setOpen] = useState(playing === "no");
   const was = useRef(playing);
   if (was.current !== playing) {
@@ -106,7 +108,7 @@ function Page(): ReactNode {
 /** Start and Pause, on the page and on the space bar. */
 function useToggle(): () => void {
   const playing = useJam((s) => s.playing);
-  const keyLabel = useJam((s) => s.keyLabel);
+  const title = useJam((s) => s.title);
   const tempo = useJam((s) => s.tempo);
   const { jam, shell } = useCommands();
   const say = useSay();
@@ -122,8 +124,8 @@ function useToggle(): () => void {
   useEffect(() => {
     if (was.current === playing) return;
     was.current = playing;
-    // Only a change of playing is said; the key and the tempo are read as they stand then.
-    say(playing === "yes" ? `Started a ballad in ${keyLabel} at ${bpmWords(tempo)}` : playing === "loading" ? "Loading the band" : "Paused");
+    // Only a change of playing is said; what is played and the tempo are read as they stand then.
+    say(playing === "yes" ? `Started a ${title.slice(0, 1).toLowerCase()}${title.slice(1)} at ${bpmWords(tempo)}` : playing === "loading" ? "Loading the band" : "Paused");
   }, [playing]);
   return toggle;
 }
@@ -258,14 +260,14 @@ const SETUP = "jam-setup";
 
 /** What the band plays, the way to change it, and who of the band plays. */
 function Head({ open, onOpen }: { readonly open: boolean; onOpen(open: boolean): void }): ReactNode {
-  const keyLabel = useJam((s) => s.keyLabel);
+  const title = useJam((s) => s.title);
   const tempo = useJam((s) => s.tempo);
   const parts = useJam((s) => s.parts);
   const { jam } = useCommands();
   return (
     <div className="jam-head">
-      <h2 className="explore-title">{`Ballad in ${keyLabel}, ${bpmWords(tempo)}`}</h2>
-      <Button aria-expanded={open} aria-controls={open ? SETUP : undefined} aria-label={open ? "Done with the key and the chords" : "Change the key and the chords"} onClick={() => onOpen(!open)}>
+      <h2 className="explore-title">{`${title}, ${bpmWords(tempo)}`}</h2>
+      <Button aria-expanded={open} aria-controls={open ? SETUP : undefined} aria-label={open ? "Done with the style, the key and the chords" : "Change the style, the key and the chords"} onClick={() => onOpen(!open)}>
         {open ? "Done" : "Change"}
       </Button>
       <div className="jam-chips jam-band" role="group" aria-label="Band" data-part="band">
@@ -279,8 +281,10 @@ function Head({ open, onOpen }: { readonly open: boolean; onOpen(open: boolean):
   );
 }
 
-/** The key and the chords. */
+/** The style, the key and the chords. */
 function Setup(): ReactNode {
+  const style = useJam((s) => s.style);
+  const styles = useJam((s) => s.styles);
   const tonic = useJam((s) => s.tonic);
   const tonics = useJam((s) => s.tonics);
   const minor = useJam((s) => s.minor);
@@ -288,7 +292,8 @@ function Setup(): ReactNode {
   const progression = useJam((s) => s.progression);
   const { jam } = useCommands();
   return (
-    <div className="jam-setup" id={SETUP} role="group" aria-label="The key and the chords">
+    <div className="jam-setup" id={SETUP} role="group" aria-label="The style, the key and the chords">
+      <OneOf name="Style" options={styles} value={style} onChange={jam.setStyle} />
       <div className="jam-choice">
         <p className="explore-legend" aria-hidden="true">
           Key
@@ -321,7 +326,7 @@ function Chords(): ReactNode {
   const next = useJam((s) => s.next.chord);
   const { jam } = useCommands();
   return (
-    <ol className="jam-chords" aria-label="Chords" data-part="chords">
+    <ol className="jam-chords" data-many={chords.length > MANY ? "" : undefined} aria-label="Chords" data-part="chords">
       {chords.map(({ name, numeral, notes }, i) => {
         const where = i === at.chord ? "now" : i === next ? "next" : undefined;
         return (
