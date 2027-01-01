@@ -1633,7 +1633,7 @@ export type TunerFacade = Facade<TunerState, TunerCommands>;
 
 /** The players that can be turned off. */
 export type JamPart = "drums" | "bass" | "keys" | "guitars";
-export type JamStyle = "ballad" | "shuffle";
+export type JamStyle = "ballad" | "shuffle" | "funk";
 export type JamShow = "scale" | "triads";
 /** Which note of the next chord to land on. */
 export type JamLand = "root" | "third" | "closest";

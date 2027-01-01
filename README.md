@@ -123,6 +123,7 @@ The tuner is on each of these pages and on the metronome. It plays the tone of a
 - A band to solo over: drums, bass, keys and guitars. Pick a style, any key, minor or major, its chords and a tempo.
 - **Ballad:** four-chord and three-chord songs that build from a quiet intro through verses and choruses.
 - **Blues shuffle:** a twelve-bar blues, plain or with a quick change, or a minor blues. The piano and the organ join in, and then the band stops and leaves four bars to you.
+- **Funk:** a vamp of four bars, Dorian in a minor key and Mixolydian in a major one. It starts with only drums and bass, and builds up to scratch guitar, clavinet and organ.
 - The band plays on until you pause it. Press a part or a chord to go there, or turn off any player.
 - The neck follows the chords: the root of the chord now is dark, its other notes are yellow, and the rest of the pentatonic scale is white. Or show only the triad on the top three strings.
 - The note to land on next has a dashed blue line round it, which closes over the last bar before the chord changes. Aim for the root, the third or the closest note of the next chord.
@@ -135,6 +136,7 @@ The tuner is on each of these pages and on the metronome. It plays the tone of a
   </tr>
   <tr>
     <td width="50%" valign="top"><img src="docs/screenshots/v2/practice-jam-blues.png" alt="Jam: a blues shuffle in A major, the fourth bar of A7 now and D7 next, with the A minor pentatonic box 1, the C sharp of the chord and the two D notes to land on" /><br /><b>A twelve-bar blues, with the notes of each chord lit inside the scale</b></td>
+    <td width="50%" valign="top"><img src="docs/screenshots/v2/practice-jam-funk.png" alt="Jam: a funk in A minor, the second bar of Am7 now and D7 next, the ten parts it builds up in, and the two D notes to land on" /><br /><b>A funk in A minor, and the parts it builds up in</b></td>
   </tr>
 </table>
 

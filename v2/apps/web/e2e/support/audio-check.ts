@@ -53,7 +53,9 @@ import {
 } from "../../src/audio";
 import { LIMITER_KNEE } from "../../src/audio/sink";
 import { BALLAD, BEATS_TO_A_BAR, balladRound } from "../../src/session/jamBallad";
+import { FUNK, funkRound } from "../../src/session/jamFunk";
 import { SHUFFLE, shuffleRound } from "../../src/session/jamShuffle";
+import type { JamStyle } from "../../src/session/types";
 
 /** Render rate of every check. */
 const SR = 48000;
@@ -1423,11 +1425,16 @@ export async function denseReport() {
 }
 
 /** A chorus of the ballad of the Jam page in A minor: its peak and loudness on each side at full volume, and how much of it the limiter bends, whole and with one player at a time. */
-export async function jamReport(style: "ballad" | "shuffle") {
+export async function jamReport(style: JamStyle) {
   const bpm = 120;
-  const key: Key = { tonic: { letter: "A", accidental: 0 }, mode: style === "ballad" ? "aeolian" : "ionian" };
-  const chords = (style === "ballad" ? ["Am", "F", "C", "G"] : ["A7", "D7", "A7", "E7"]).map((name) => must(parseChord(name), name));
-  const notes = style === "ballad" ? balladRound(chords, key, BALLAD.findIndex((r) => r.name === "Chorus") + 1) : shuffleRound(chords, key, SHUFFLE.length - 1);
+  const key: Key = { tonic: { letter: "A", accidental: 0 }, mode: style === "shuffle" ? "ionian" : "aeolian" };
+  const chords = { ballad: ["Am", "F", "C", "G"], shuffle: ["A7", "D7", "A7", "E7"], funk: ["Am7", "Am7", "D7", "D7"] }[style].map((name) => must(parseChord(name), name));
+  const fullest = {
+    ballad: () => balladRound(chords, key, BALLAD.findIndex((r) => r.name === "Chorus") + 1),
+    shuffle: () => shuffleRound(chords, key, SHUFFLE.length - 1),
+    funk: () => funkRound(chords, key, FUNK.length - 1),
+  };
+  const notes = fullest[style]();
   const seconds = (chords.length * BEATS_TO_A_BAR * 60) / bpm;
   const set = await sampleSet(false);
   const heard = async (...players: BandPart[]) => {

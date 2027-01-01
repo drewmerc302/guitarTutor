@@ -171,6 +171,25 @@ describe("the Jam page's band", () => {
     expect(again.jam.getState()).toMatchObject({ style: "ballad", tempo: 73, progression: "minor-rock-loop" });
   });
 
+  it("has a funk, of a vamp that comes round every four bars, and the triad of a seventh chord over it", async () => {
+    const { jam, world, bands: made } = await jamRig();
+    jam.commands.setKey(note("A"), true);
+    jam.commands.setStyle("funk");
+    expect(jam.getState()).toMatchObject({ title: "Funk in A minor", tempo: 98, progression: "dorian-vamp", heading: "A minor pentatonic, box 1, frets 5 to 8", next: { chord: 2, beats: 8 } });
+    expect(jam.getState().form).toHaveLength(10);
+    jam.commands.toRound(9);
+    await jam.commands.start();
+    world.advance(((16 * 60) / 98) * 1000 + 400);
+    expect(made[0]!.played.some((p) => p.note.player === "clav")).toBe(true);
+    expect(jam.getState().at.round).toBe(0);
+    jam.commands.pause();
+    jam.commands.setShow("triads");
+    jam.commands.toChord(2);
+    expect(jam.getState().heading).toBe("D7: D F# A, strings 1 to 3");
+    jam.commands.setKey(note("A"), false);
+    expect(jam.getState().chords.map((c) => c.name)).toEqual(["A", "G", "D", "D"]);
+  });
+
   it("takes what was kept before there were styles as a ballad", async () => {
     const probe = await jamRig();
     probe.jam.commands.setTempo(80);

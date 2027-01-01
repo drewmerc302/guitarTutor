@@ -10,6 +10,7 @@ import { HIDDEN_LOOKAHEAD_SECONDS, LOOKAHEAD_SECONDS, SCHEDULER_TICK_MS, START_L
 import type { Core } from "./core";
 import type { MakeBand } from "./deps";
 import { BALLAD, BALLAD_AGAIN, BEATS_TO_A_BAR, balladRound } from "./jamBallad";
+import { FUNK, FUNK_AGAIN, funkRound } from "./jamFunk";
 import { SHUFFLE, SHUFFLE_AGAIN, shuffleRound } from "./jamShuffle";
 import { JAM_FRETS, isMinorKey, jamBoxes, jamPicture, jamProgressions, jamSong } from "./jamSong";
 import { FIRST_KEY, readJson, readKey } from "./keys";
@@ -34,8 +35,9 @@ interface Style {
 const STYLES: Readonly<Record<JamStyle, Style>> = {
   ballad: { name: "Ballad", tempo: 73, form: BALLAD, again: BALLAD_AGAIN, round: balladRound },
   shuffle: { name: "Blues shuffle", tempo: 92, form: SHUFFLE, again: SHUFFLE_AGAIN, round: shuffleRound },
+  funk: { name: "Funk", tempo: 98, form: FUNK, again: FUNK_AGAIN, round: funkRound },
 };
-const STYLE_IDS: readonly JamStyle[] = ["ballad", "shuffle"];
+const STYLE_IDS: readonly JamStyle[] = ["ballad", "shuffle", "funk"];
 const STYLE_ROW = STYLE_IDS.map((value) => ({ value, label: STYLES[value].name }));
 /** Beats a position may be short of a beat and still be on it: sums of seconds are never exact. */
 const NEARLY = 1e-6;

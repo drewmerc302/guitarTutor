@@ -100,11 +100,11 @@ for (const [name, width, height, touch] of [
   ["a tablet on its side", 1180, 820, true],
   ["a small laptop", 1280, 720, false],
 ] as const) {
-  for (const style of ["ballad", "shuffle"] as const) test(`all of a ${style} is in the window on ${name}, by the rules of the controls`, async ({ page }) => {
+  for (const style of ["ballad", "shuffle", "funk"] as const) test(`all of a ${style} is in the window on ${name}, by the rules of the controls`, async ({ page }) => {
     await page.addInitScript((d) => document.addEventListener("DOMContentLoaded", () => document.documentElement.setAttribute("data-density", d)), touch ? "touch" : "mouse");
     await open(page, width, height);
-    // The longest names a blues has.
-    if (style === "shuffle") await withSession(page, (s) => (s.jam.commands.setStyle("shuffle"), s.jam.commands.setKey({ letter: "G", accidental: 1 }, true)));
+    // The longest names a style has.
+    if (style !== "ballad") await withSession(page, (s, chosen) => (s.jam.commands.setStyle(chosen), s.jam.commands.setKey({ letter: "G", accidental: 1 }, true)), style);
     await settled(page);
     for (const opened of [true, false]) {
       if (!opened) await go(page, "Done with the style, the key and the chords").click();

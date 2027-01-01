@@ -4,6 +4,7 @@ import { SCALES, pc } from "@gt/theory";
 import { describe, expect, it } from "vitest";
 import type { BandNote } from "../../src/audio/band";
 import { BALLAD, balladRound, voicingOf } from "../../src/session/jamBallad";
+import { FUNK, LEAN, funkRound, funkVoicing } from "../../src/session/jamFunk";
 import { JAM_FRETS, jamBoxes, jamPicture, jamProgressions, jamSong, type JamLook, type JamSong } from "../../src/session/jamSong";
 import { SECOND, SHUFFLE, shuffleRound, shuffleVoicing } from "../../src/session/jamShuffle";
 import { rootRow } from "../../src/session/music";
@@ -20,6 +21,7 @@ const songsOf = (style: JamStyle): { name: string; song: JamSong }[] =>
   );
 const SONGS = songsOf("ballad");
 const BLUES = songsOf("shuffle");
+const VAMPS = songsOf("funk");
 const guitar = (tuning: readonly number[] = [64, 59, 55, 50, 45, 40], capo = 0): Instrument => ({ id: "test", name: "Test", tuning, capo, frets: 24 }) as unknown as Instrument;
 const STANDARD = guitar();
 const LOOK: JamLook = { show: "scale", land: "root", names: "notes" };
@@ -60,8 +62,16 @@ describe("the songs of the Jam page", () => {
     expect(jamSong("shuffle", key(A, true), "minor-blues").chords.map((c) => c.name).join(" ")).toBe("Am7 Am7 Am7 Am7 Dm7 Dm7 Am7 Am7 F7 E7 Am7 E7");
   });
 
+  it("have a vamp of four bars for a funk in every key", () => {
+    expect(VAMPS).toHaveLength(24);
+    for (const { name, song } of VAMPS) expect(song.chords, name).toHaveLength(4);
+    const names = (song: JamSong): string => `${song.scale.name}: ${song.chords.map((c) => c.name).join(" ")}`;
+    expect(names(jamSong("funk", key(A, true), "dorian-vamp"))).toBe("A minor pentatonic: Am7 Am7 D7 D7");
+    expect(names(jamSong("funk", key(A, false), "mixolydian-vamp"))).toBe("A major pentatonic: A G D D");
+  });
+
   it("have five boxes that stay within the frets of the page", () => {
-    for (const { name, song } of [...SONGS, ...BLUES]) {
+    for (const { name, song } of [...SONGS, ...BLUES, ...VAMPS]) {
       const boxes = jamBoxes(STANDARD, song);
       expect(boxes, name).toHaveLength(5);
       for (const b of boxes) expect(b.from >= 0 && b.to <= JAM_FRETS, `${name}: ${String(b.from)} to ${String(b.to)}`).toBe(true);
@@ -88,7 +98,7 @@ describe("the neck that follows the chords", () => {
   });
 
   it("is right in every key: each note is of what it says it is, and no place is drawn twice", () => {
-    for (const { name, song } of [...SONGS, ...BLUES]) {
+    for (const { name, song } of [...SONGS, ...BLUES, ...VAMPS]) {
       const scale = song.scale.tones.map((t) => t.pitch);
       for (const [now, chord] of song.chords.entries()) {
         for (let box = 0; box < 5; box++) {
@@ -253,6 +263,68 @@ describe("what the band plays", () => {
     expect(players.map((p) => p.has("keys"))).toEqual([false, true, true, true, true]);
     expect(players.map((p) => p.has("organ"))).toEqual([false, false, true, true, true]);
     for (const p of players) expect(["drums", "bass", "boogie"].every((name) => p.has(name as BandNote["player"]))).toBe(true);
+  });
+
+  it("plays a funk in every key: what each player has is in the Dorian or the Mixolydian scale, in its range, in order and inside the round", () => {
+    const FUNK_RANGES: Readonly<Record<string, readonly [number, number]>> = { bass: [26, 51], scratch: [49, 82], line: [55, 78], keys: [52, 78], clav: [43, 69], organ: [60, 80] };
+    for (const { name, song } of VAMPS) {
+      const chords = song.chords.map((c) => c.symbol);
+      const fits = new Set(SCALES[song.key.mode === "aeolian" ? "dorian" : "mixolydian"].intervals.map((i) => (pc(song.key.tonic) + i) % 12));
+      FUNK.forEach((_, round) => {
+        const notes = funkRound(chords, song.key, round);
+        notes.forEach((n, i) => {
+          const what = `${name}, round ${String(round)}, ${n.player} at ${String(n.at)}`;
+          expect(n.at, what).toBeGreaterThanOrEqual(i === 0 ? 0 : notes[i - 1]!.at);
+          expect(n.at, what).toBeLessThan(16);
+          if (n.player === "drums") return;
+          const [low, high] = FUNK_RANGES[n.player]!;
+          for (const midi of midis(n)) {
+            expect(midi >= low && midi <= high, `${what}: ${String(midi)}`).toBe(true);
+            // The bass walks into the next root by half steps.
+            if (n.player !== "bass") expect(fits.has(midi % 12), `${what}: ${String(midi)}`).toBe(true);
+          }
+        });
+      });
+    }
+  });
+
+  it("starts each bar of a funk on the root, and leads the bass into each new one by a half step", () => {
+    for (const { name, song } of VAMPS) {
+      const chords = song.chords.map((c) => c.symbol);
+      const roots = chords.map((c) => funkVoicing(c, song.key).bass);
+      FUNK.forEach((_, round) => {
+        const bass = funkRound(chords, song.key, round).flatMap((n) => (n.player === "bass" ? [n] : []));
+        roots.forEach((root, bar) => {
+          const next = roots[(bar + 1) % roots.length]!;
+          const what = `${name}, round ${String(round)}, bar ${String(bar + 1)}`;
+          expect(bass.find((n) => n.at === bar * 4)!.midi, what).toBe(root);
+          expect(root % 12, what).toBe(pc(chords[bar]!.root));
+          if (next !== root) expect(Math.abs(bass.filter((n) => n.at < (bar + 1) * 4).at(-1)!.midi - next), what).toBe(1);
+        });
+      });
+    }
+  });
+
+  it("plays a funk in sixteenths, every second one a little late", () => {
+    const { chords, key: at } = jamSong("funk", key(A, true), "dorian-vamp");
+    const places = new Set(FUNK.flatMap((_, round) => funkRound(chords.map((c) => c.symbol), at, round).map((n) => (n.at % 1).toFixed(3))));
+    expect([...places].sort()).toEqual(["0.000", (0.25 + LEAN).toFixed(3), "0.500", (0.75 + LEAN).toFixed(3)]);
+  });
+
+  it("builds a funk up: the drums and the bass alone, then a player more in each part, and a break with no chord on the scratch guitar", () => {
+    const { chords, key: at } = jamSong("funk", key(A, true), "dorian-vamp");
+    const rounds = FUNK.map((_, i) => funkRound(chords.map((c) => c.symbol), at, i));
+    const players = rounds.map((r) => [...new Set(r.map((n) => n.player))].sort().join(" "));
+    expect(players[0]).toBe("bass drums");
+    expect(players[1]).toBe("bass drums scratch");
+    expect(players[2]).toBe("bass drums line scratch");
+    expect(players[3]).toBe("bass drums keys line scratch");
+    expect(players[4]).toBe("bass clav drums keys line scratch");
+    expect(players[9]).toBe("bass clav drums keys line organ scratch");
+    const chordsOf = (i: number): number => rounds[i]!.filter((n) => n.player === "scratch" && n.how !== "dead").length;
+    expect(chordsOf(FUNK.findIndex((r) => r.name === "Break"))).toBe(0);
+    expect(chordsOf(4)).toBeGreaterThan(chordsOf(1));
+    expect(rounds[5]).not.toEqual(rounds[4]);
   });
 
   it("gives the piano the color a chord has in the key", () => {

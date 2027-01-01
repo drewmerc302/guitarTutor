@@ -10,7 +10,10 @@ import type { JamLand, JamMove, JamNames, JamNote, JamShow, JamSpot, JamStyle } 
 const PROGRESSIONS: Readonly<Record<JamStyle, Readonly<Record<"minor" | "major", readonly string[]>>>> = {
   ballad: { minor: ["minor-rock-loop", "minor-climb", "minor-circle"], major: ["four-chord-pop", "fifties", "three-chord"] },
   shuffle: { minor: ["minor-blues"], major: ["twelve-bar-blues", "twelve-bar-quick-change"] },
+  funk: { minor: ["dorian-vamp"], major: ["mixolydian-vamp"] },
 };
+/** How many bars each chord of a vamp has, where it is not one. */
+const BARS: Readonly<Record<string, readonly number[]>> = { "dorian-vamp": [2, 2], "mixolydian-vamp": [1, 1, 2] };
 /** Names that are shorter here, where the other ones of the style are beside them. */
 const SHORT_NAMES: Readonly<Record<string, string>> = { "twelve-bar-quick-change": "Quick change" };
 
@@ -58,8 +61,10 @@ export function jamSong(style: JamStyle, key: Key, progression: string): JamSong
   const ids = jamProgressions(style, minor).map((p) => p.value);
   const preset = PROGRESSION_PRESETS.find((p) => p.id === (ids.includes(progression) ? progression : ids[0]));
   const resolved = preset === undefined ? undefined : resolvePreset(preset, key);
+  const bars = BARS[preset?.id ?? ""];
   if (resolved?.ok !== true) throw new Error("jam: a progression of the page has no chords in this key");
-  const chords = resolved.value.map((symbol): JamChord => {
+  const symbols = resolved.value.flatMap((symbol, i) => Array.from({ length: bars?.[i] ?? 1 }, () => symbol));
+  const chords = symbols.map((symbol): JamChord => {
     const spelled = spellChord(symbol.root, CHORDS[symbol.quality]);
     const degrees = chordDegrees(symbol.quality);
     return {
