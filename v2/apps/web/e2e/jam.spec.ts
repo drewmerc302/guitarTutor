@@ -72,6 +72,45 @@ test("a blues shuffle is a press away, plays, and lands on the next chord after 
   await expect(now(page)).toHaveText("D7");
 });
 
+test("solos are traded: a ring shows each note of the guitar on the neck, and then it is the player's turn", async ({ page }) => {
+  await open(page);
+  await page.getByRole("radiogroup", { name: "Song or solos" }).getByRole("radio", { name: "Trade solos" }).click();
+  await withSession(page, (s) => s.jam.commands.setTempo(200));
+  const turn = page.locator('[data-part="turn"]');
+  const rings = page.locator('[data-part="solo-ring"][visibility="visible"]');
+  await expect(turn).toContainText("Listen");
+  await expect(rings).toHaveCount(0);
+  await go(page, "Start the band").click();
+  await expect(rings).toHaveCount(1, { timeout: 20_000 });
+  const places = new Set<string>();
+  for (let i = 0; i < 25; i++) {
+    for (const at of await rings.evaluateAll((all) => all.map((ring) => ring.getAttribute("transform") ?? ""))) places.add(at);
+    await page.waitForTimeout(80);
+  }
+  expect(places.size).toBeGreaterThan(2);
+  await expect(turn).toContainText("Your turn");
+  await expect(turn).toHaveAttribute("data-who", "you");
+  await expect(page.locator('[data-part="solo-ring"]')).toHaveCount(0);
+  await go(page, "Pause the band").click();
+  await expect(page.getByRole("button", { name: "You, round 2 of 8" })).toHaveAttribute("aria-current", "true");
+});
+
+test("a bridge brings its own chords and scale, said before it comes, and the neck does not move", async ({ page }) => {
+  await open(page);
+  await go(page, "Done with the style, the key and the chords").click();
+  await page.getByRole("button", { name: "Chorus, round 6 of 10" }).click();
+  const top = async (): Promise<number> => (await page.locator(".jam-neck").boundingBox())?.y ?? -1;
+  const before = await top();
+  await page.locator(".jam-chord").nth(3).click();
+  await expect(page.locator('[data-part="soon"]')).toHaveText("Next: D minor pentatonic");
+  await expect(page.locator(".jam-count")).toHaveText("Bb in 4");
+  expect(await top()).toBe(before);
+  await page.getByRole("button", { name: "Bridge, round 7 of 10" }).click();
+  await expect(page.locator(".jam-chord strong")).toHaveText(["Bb", "F", "Dm", "C"]);
+  await expect(page.getByRole("heading", { level: 3 })).toHaveText("D minor pentatonic, box 4, frets 5 to 8");
+  expect(await top()).toBe(before);
+});
+
 test("leaving the page stops the band", async ({ page }) => {
   await open(page);
   await go(page, "Start the band").click();
@@ -100,14 +139,16 @@ for (const [name, width, height, touch] of [
   ["a tablet on its side", 1180, 820, true],
   ["a small laptop", 1280, 720, false],
 ] as const) {
-  for (const style of ["ballad", "shuffle", "funk"] as const) test(`all of a ${style} is in the window on ${name}, by the rules of the controls`, async ({ page }) => {
+  for (const style of ["ballad", "rock", "shuffle", "funk"] as const) test(`all of a ${style} is in the window on ${name}, by the rules of the controls`, async ({ page }) => {
     await page.addInitScript((d) => document.addEventListener("DOMContentLoaded", () => document.documentElement.setAttribute("data-density", d)), touch ? "touch" : "mouse");
     await open(page, width, height);
     // The longest names a style has.
     if (style !== "ballad") await withSession(page, (s, chosen) => (s.jam.commands.setStyle(chosen), s.jam.commands.setKey({ letter: "G", accidental: 1 }, true)), style);
     await settled(page);
-    for (const opened of [true, false]) {
-      if (!opened) await go(page, "Done with the style, the key and the chords").click();
+    for (const [opened, solos] of [[true, false], [false, false], [false, true]] as const) {
+      if (!opened && !solos) await go(page, "Done with the style, the key and the chords").click();
+      // Solos add a line over the chords; the bridge of a blues has eight bars, and the others a longer name for the scale.
+      if (solos) await withSession(page, (s, chosen) => (s.jam.commands.setSolos(true), s.jam.commands.toRound(chosen === "shuffle" ? 2 : 3), s.jam.commands.toChord(3)), style);
       await settled(page);
       // With the key and the chords folded, as it is while the band plays, nothing is under the window.
       if (!opened || height > 800) expect(await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight)).toBeLessThanOrEqual(0);

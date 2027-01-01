@@ -1651,6 +1651,9 @@ export interface JamMove {
   to: JamSpot;
 }
 
+/** Whose turn it is where solos are traded: the guitar of the band, or the one who plays over it. */
+export type JamWho = "band" | "you";
+
 export interface JamNeckState {
   /** From the nut to fret 15. */
   neck: NeckVM;
@@ -1663,6 +1666,8 @@ export interface JamNeckState {
   /** Where to land on the next chord, in the last bar before it; `held` is one that sounds well now too. */
   goals: readonly (JamSpot & { label: string; held: boolean })[];
   moves: readonly JamMove[];
+  /** The places the guitar of the band plays in this turn, each once. */
+  solo: readonly JamSpot[];
   /** The same in words. */
   words: string;
 }
@@ -1685,14 +1690,20 @@ export interface JamState {
   progression: string;
   tempo: number;
   parts: Readonly<Record<JamPart, boolean>>;
-  /** A bar each. */
+  /** Solos are traded, rather than the whole song played. */
+  solos: boolean;
+  /** Whose turn it is and in how many beats it changes, where solos are traded. */
+  turn: { who: JamWho; beats: number } | null;
+  /** Of this round, a bar each: a bridge has its own. */
   chords: readonly { name: string; numeral: string; notes: string }[];
   /** The rounds from the top, and how full each is, of 100. */
   form: readonly { name: string; full: number }[];
   /** Where it is: the round, the chord, and the beat of its bar, all from 0. */
   at: { round: number; chord: number; beat: number };
-  /** The next chord that is another one, and in how many beats it comes. */
-  next: { chord: number; beats: number };
+  /** The next chord that is another one, in how many beats it comes, and its place among the chords: `null` where it is in a round that has others. */
+  next: { chord: number | null; name: string; beats: number };
+  /** The scale of the next round where it is another one, in the last two bars before it. */
+  soon: string | null;
   show: JamShow;
   land: JamLand;
   names: JamNames;
@@ -1715,6 +1726,8 @@ export interface JamCommands {
   backToStart(): void;
   /** From its top, at the tempo and with the chords it opens on, in the same key. */
   setStyle(style: JamStyle): void;
+  /** Trades solos, or plays the whole song, from the top. */
+  setSolos(on: boolean): void;
   setKey(tonic: NoteName, minor: boolean): void;
   setProgression(id: string): void;
   /** 40 to 200. */
@@ -1731,8 +1744,8 @@ export interface JamCommands {
 }
 
 export type JamFacade = Facade<JamState, JamCommands> & {
-  /** How far it is at this moment, in beats: `round` into this round, and `left` to the next chord that is another one. For what moves with every frame. */
-  now(): { round: number; left: number };
+  /** How far it is at this moment, in beats: `round` into this round, and `left` to the next chord that is another one; `solo` is the place of the note the guitar of the band plays, by its number in the neck's `solo`. For what moves with every frame. */
+  now(): { round: number; left: number; solo: number | null };
 };
 
 /** Everything a screen may touch. */

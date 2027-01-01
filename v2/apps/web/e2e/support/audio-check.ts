@@ -47,6 +47,7 @@ import {
   createSink,
   loadKeys,
   loadSampleSet,
+  type BandNote,
   type BandPart,
   type SampleSet,
   type Sink,
@@ -1439,19 +1440,21 @@ export async function jamReport(style: JamStyle) {
   const notes = fullest[style]();
   const seconds = (chords.length * BEATS_TO_A_BAR * 60) / bpm;
   const set = await sampleSet(false);
-  const heard = async (...players: BandPart[]) => {
+  /** A solo of the band's guitar over it: a note to a beat, each slid into. */
+  const solo = Array.from({ length: chords.length * BEATS_TO_A_BAR }, (_, at): BandNote => ({ player: "lead", at, midi: [69, 72, 74, 76][at % 4] ?? 69, beats: 0.9, level: 0.95, slid: true }));
+  const heard = async (...players: (BandPart | "solo")[]) => {
     const ctx = new OfflineAudioContext({ numberOfChannels: 2, length: Math.ceil((LEAD + seconds) * SR), sampleRate: SR });
     const on = (part: BandPart): boolean => players.includes(part);
     const band = createBand(ctx, set, await loadKeys(ctx), createSink(ctx, set, { gain: 1 }).output, { bpm, parts: { drums: on("drums"), bass: on("bass"), keys: on("keys"), guitars: on("guitars") } });
-    band.play(notes, LEAD);
+    band.play(players.includes("solo") ? [...notes, ...solo].sort((a, b) => a.at - b.at) : notes, LEAD);
     const buffer = await ctx.startRendering();
     return [0, 1].map((side) => {
       const pcm = buffer.getChannelData(side);
       return { peak: pcm.reduce((m, v) => Math.max(m, Math.abs(v)), 0), rms: Math.sqrt(pcm.reduce((m, v) => m + v * v, 0) / pcm.length), bent: pcm.reduce((n, v) => n + (Math.abs(v) > LIMITER_KNEE ? 1 : 0), 0) / pcm.length, finite: pcm.every(Number.isFinite) };
     });
   };
-  const [all, drums, bass, keys, guitars, nobody] = await Promise.all([heard("drums", "bass", "keys", "guitars"), heard("drums"), heard("bass"), heard("keys"), heard("guitars"), heard()]);
-  return { all, alone: { drums, bass, keys, guitars }, nobody };
+  const [all, withSolo, soloAlone, drums, bass, keys, guitars, nobody] = await Promise.all([heard("drums", "bass", "keys", "guitars"), heard("drums", "bass", "keys", "guitars", "solo"), heard("solo"), heard("drums"), heard("bass"), heard("keys"), heard("guitars"), heard()]);
+  return { all, withSolo, alone: { drums, bass, keys, guitars, solo: soloAlone }, nobody };
 }
 
 /** One note played four times a second apart, dry and through the amp: how far each time is from the first (0 is the same sound), and what is left just after the note has ended. */

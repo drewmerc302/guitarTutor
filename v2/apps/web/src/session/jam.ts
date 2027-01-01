@@ -13,11 +13,12 @@ import { BALLAD, BALLAD_AGAIN, BEATS_TO_A_BAR, balladRound } from "./jamBallad";
 import { FUNK, FUNK_AGAIN, funkRound } from "./jamFunk";
 import { ROCK, ROCK_AGAIN, rockRound } from "./jamRock";
 import { SHUFFLE, SHUFFLE_AGAIN, shuffleRound } from "./jamShuffle";
-import { JAM_FRETS, isMinorKey, jamBoxes, jamPicture, jamProgressions, jamSong } from "./jamSong";
+import { soloOf, TRADES, type SoloNote } from "./jamSolo";
+import { JAM_FRETS, isMinorKey, jamBoxes, jamBoxNear, jamBridge, jamPicture, jamProgressions, jamSong, type JamBox, type JamChord, type JamSong } from "./jamSong";
 import { FIRST_KEY, readJson, readKey } from "./keys";
 import { noteText, rootRow, usualRoot } from "./music";
 import { createMemo, createView, type View } from "./store";
-import type { JamCommands, JamFacade, JamNeckState, JamPart, JamState, JamStyle } from "./types";
+import type { JamCommands, JamFacade, JamNeckState, JamPart, JamSpot, JamState, JamStyle, JamWho } from "./types";
 import { pc } from "@gt/theory";
 
 /** The tempos the band can play at. */
@@ -45,6 +46,18 @@ const STYLE_ROW = STYLE_IDS.map((value) => ({ value, label: STYLES[value].name }
 const NEARLY = 1e-6;
 const NO_SOUND = "The band's sounds could not be loaded. Check the connection and press Start again.";
 
+/** More bars than one chord ever has in a row, from a round into the next one. */
+const MOST_BARS = 24;
+/** Said in the last two bars before a round with another scale. */
+const SOON_BEATS = 8;
+/** How loud the guitar plays its solo, and the first note of a bar of it. */
+const SOLO_LEVELS = [0.82, 0.95] as const;
+/** The lowest note it is heard at: the open fifth string. */
+const SOLO_LOWEST = 45;
+
+const NO_SOLO: readonly SoloNote[] = [];
+const NO_SOLOS: readonly (readonly SoloNote[])[] = [];
+
 const PARTS: readonly JamPart[] = ["drums", "bass", "keys", "guitars"];
 
 /** What is kept of the page between two visits. */
@@ -52,6 +65,7 @@ interface Choice {
   style: JamStyle;
   key: Key;
   progression: string;
+  solos: boolean;
   tempo: number;
   parts: Readonly<Record<JamPart, boolean>>;
   show: JamState["show"];
@@ -77,6 +91,7 @@ function readChoice(text: string | null): Choice {
     style,
     key: keyOf(key.tonic, minor),
     progression: one(had.progression, jamProgressions(style, minor).map((p) => p.value)),
+    solos: had.solos === true,
     tempo: typeof had.tempo === "number" && Number.isFinite(had.tempo) ? clampTempo(had.tempo) : STYLES[style].tempo,
     parts: { drums: parts.drums !== false, bass: parts.bass !== false, keys: parts.keys !== false, guitars: parts.guitars !== false },
     show: one(had.show, ["scale", "triads"]),
@@ -85,6 +100,23 @@ function readChoice(text: string | null): Choice {
     box: typeof had.box === "number" && Number.isInteger(had.box) && had.box >= 1 && had.box <= 5 ? had.box : 1,
     boxMoves: had.boxMoves === true,
   };
+}
+
+/** A round of what is played, from the top. */
+interface Round {
+  name: string;
+  full: number;
+  /** The round of the style that the band plays. */
+  as: number;
+  /** Its chords and its scale. */
+  song: JamSong;
+  /** The beat it starts at and how many it has. */
+  start: number;
+  beats: number;
+  /** Whose turn it is, in parts of the same length; empty where solos are not traded. */
+  turns: readonly JamWho[];
+  /** How many turns the guitar of the band had before this round. */
+  solosBefore: number;
 }
 
 /** The band while it plays. All beats are counted from the top, on and on. */
@@ -127,6 +159,8 @@ export function createJam(core: Core, { quiet, log }: JamDeps): Jam {
   let problem: string | null = null;
   /** The round the boxes began to move at. */
   let movesFrom = 0;
+  /** The box that was chosen in a bridge, for as long as it is not chosen anew elsewhere. */
+  let inBridge: number | undefined;
   /** Seconds that sounded and are not in the history yet. */
   let heard = 0;
   /** What the state was last made for: a new beat is a new state. */
@@ -134,12 +168,50 @@ export function createJam(core: Core, { quiet, log }: JamDeps): Jam {
 
   const runtime = (): ReturnType<typeof deps.audio>["runtime"] => deps.audio().runtime;
   const song = (): ReturnType<typeof jamSong> => memo("song", [choice.style, choice.key, choice.progression], () => jamSong(choice.style, choice.key, choice.progression));
+  const bridge = (): JamSong => memo("bridge", [choice.style, choice.key], () => jamBridge(choice.style, choice.key));
+  /** All the rounds, each with its place. */
+  const rounds = (): readonly Round[] =>
+    memo("rounds", [choice.style, choice.solos, song(), bridge()], () => {
+      const { form } = STYLES[choice.style];
+      const list = choice.solos ? TRADES[choice.style] : form.map(({ name }, as) => ({ name, as, turns: [] as readonly JamWho[] }));
+      let start = 0;
+      let solosBefore = 0;
+      return list.map(({ name, as, turns }): Round => {
+        const own = form[as]?.name === "Bridge" ? bridge() : song();
+        const round = { name, full: form[as]?.full ?? 0, as, song: own, start, beats: own.chords.length * BEATS_TO_A_BAR, turns, solosBefore };
+        start += round.beats;
+        solosBefore += turns.filter((who) => who === "band").length;
+        return round;
+      });
+    });
+  /** The round it goes on from after the last one. */
+  const again = (): number => (choice.solos ? 0 : STYLES[choice.style].again);
   /** The round that sounds as the n-th: after the last one it goes on from an earlier one, a ballad without its intro. */
   const roundOf = (n: number): number => {
-    const { form, again } = STYLES[choice.style];
-    return n < form.length ? n : again + ((n - form.length) % (form.length - again));
+    const { length } = rounds();
+    return n < length ? n : again() + ((n - length) % (length - again()));
   };
-  const roundBeats = (): number => song().chords.length * BEATS_TO_A_BAR;
+  const roundAt = (n: number): Round => rounds()[roundOf(n)] as Round;
+  const endOfAll = (): number => rounds().reduce((sum, r) => sum + r.beats, 0);
+  /** The beat the n-th round starts at, counted on and on. */
+  const startOf = (n: number): number => {
+    const all = rounds();
+    if (n < all.length) return (all[n] as Round).start;
+    const loops = Math.floor((n - all.length) / (all.length - again()));
+    const from = (all[again()] as Round).start;
+    return endOfAll() + loops * (endOfAll() - from) + roundAt(n).start - from;
+  };
+  /** The round a beat is in: the how manieth. */
+  const passedAt = (beat: number): number => {
+    const all = rounds();
+    const at = beat + NEARLY;
+    const end = endOfAll();
+    const from = (all[again()] as Round).start;
+    const loops = at < end ? 0 : Math.floor((at - end) / (end - from)) + 1;
+    const inFirst = at - loops * (end - from);
+    const round = all.filter((r) => r.start <= inFirst).length - 1;
+    return Math.max(0, round) + loops * (all.length - again());
+  };
   const title = (): string => `${STYLES[choice.style].name} in ${noteText(choice.key.tonic)} ${isMinorKey(choice.key) ? "minor" : "major"}`;
 
   /** The beat that is heard now. */
@@ -150,10 +222,54 @@ export function createJam(core: Core, { quiet, log }: JamDeps): Jam {
     return Math.max(run.first, run.from + ((t - run.origin) * choice.tempo) / 60);
   }
 
-  const notesOf = (round: number): readonly BandNote[] => {
-    const { chords, key } = song();
-    return memo(`round ${String(round)}`, [chords, key], () => STYLES[choice.style].round(chords.map((c) => c.symbol), key, round));
-  };
+  /** The boxes of a song on an instrument, and the one the hand is in during the n-th round. In a bridge it is the nearest to the one of the song, so that the hand stays. */
+  const boxesOf = (inst: Instrument, of: JamSong): readonly JamBox[] => memo(of === song() ? "boxes" : "boxes of the bridge", [inst, of], () => jamBoxes(inst, of));
+  function handAt(inst: Instrument, n: number): { number: number; box: JamBox } | undefined {
+    const own = roundAt(n).song;
+    const home = boxesOf(inst, song());
+    const number = choice.boxMoves && home.length > 0 ? ((choice.box - 1 + Math.max(0, n - movesFrom)) % home.length) + 1 : Math.min(choice.box, home.length);
+    const box = home[number - 1];
+    // The blues keeps its scale in the bridge, and the box with it.
+    if (own.scale.name === song().scale.name) return box === undefined ? undefined : { number, box };
+    const boxes = boxesOf(inst, own);
+    const chosen = inBridge === undefined ? undefined : boxes[inBridge - 1];
+    if (inBridge !== undefined && chosen !== undefined) return { number: inBridge, box: chosen };
+    return box === undefined ? undefined : memo("hand in the bridge", [inst, boxes, box], () => jamBoxNear(inst, boxes, box));
+  }
+
+  /** What the guitar of the band plays in each of its turns of the n-th round, in beats of the round. */
+  function solosOf(n: number): readonly (readonly SoloNote[])[] {
+    const round = roundAt(n);
+    if (!round.turns.includes("band")) return NO_SOLOS;
+    const inst = core.instrument();
+    const hand = handAt(inst, n);
+    if (hand === undefined) return NO_SOLOS;
+    const { box } = hand;
+    return memo(`solo ${String(roundOf(n))}`, [round, inst, box.from, box.to, choice.land], () => {
+      const bars = round.song.chords.length / round.turns.length;
+      let phrase = round.solosBefore;
+      return round.turns.map((who, i) => {
+        const chords = round.song.chords.slice(i * bars, (i + 1) * bars);
+        return who === "you" ? [] : soloOf(choice.style, phrase++, inst, box, chords, choice.land).map((s) => ({ ...s, at: s.at + i * bars * BEATS_TO_A_BAR }));
+      });
+    });
+  }
+
+  /** What the band plays in the n-th round. */
+  function notesOf(n: number): readonly BandNote[] {
+    const round = roundAt(n);
+    const solos = solosOf(n);
+    return memo(`round ${String(roundOf(n))}`, [round, solos], () => {
+      const { chords, key } = round.song;
+      const band = STYLES[choice.style].round(chords.map((c) => c.symbol), key, round.as);
+      if (solos.length === 0) return band;
+      const all = solos.flat();
+      // On the strings of a bass it is played where they are, and heard as high as a guitar.
+      const up = 12 * Math.max(0, Math.ceil((SOLO_LOWEST - Math.min(...all.map((s) => s.midi))) / 12));
+      const lead = all.map(({ at, beats, midi, slid, lands }): BandNote => ({ player: "lead", at, midi: midi + up, beats, slid, level: SOLO_LEVELS[lands ? 1 : 0] }));
+      return [...band, ...lead].sort((a, b) => a.at - b.at);
+    });
+  }
 
   /** Hands the band the notes up to a little ahead of the clock. What a late tick has missed is left out. */
   function plan(): void {
@@ -164,10 +280,10 @@ export function createJam(core: Core, { quiet, log }: JamDeps): Jam {
     const from = Math.max(run.cursor, run.from + (passed - MAX_LATE_SECONDS) / beat);
     const to = run.from + (passed + (isHidden() ? HIDDEN_LOOKAHEAD_SECONDS : LOOKAHEAD_SECONDS)) / beat;
     if (to <= from) return;
-    const long = roundBeats();
-    for (let n = Math.floor(from / long); n * long < to; n++) {
-      const notes = notesOf(roundOf(n)).filter(({ at }) => n * long + at >= from - NEARLY && n * long + at < to - NEARLY);
-      if (notes.length > 0) run.band.play(notes, run.origin + (n * long - run.from) * beat);
+    for (let n = passedAt(from); startOf(n) < to; n++) {
+      const start = startOf(n);
+      const notes = notesOf(n).filter(({ at }) => start + at >= from - NEARLY && start + at < to - NEARLY);
+      if (notes.length > 0) run.band.play(notes, run.origin + (start - run.from) * beat);
     }
     run.cursor = to;
   }
@@ -225,9 +341,8 @@ export function createJam(core: Core, { quiet, log }: JamDeps): Jam {
 
   /** The same place in the first time through: that is how the rounds are numbered. */
   function wrapped(beat: number): number {
-    const long = roundBeats();
-    const n = Math.floor(beat / long + NEARLY);
-    return Math.max(0, roundOf(n) * long + beat - n * long);
+    const n = passedAt(beat);
+    return Math.max(0, startOf(roundOf(n)) + beat - startOf(n));
   }
 
   /** Changes what is played or where; a band that plays goes on from there. */
@@ -247,11 +362,10 @@ export function createJam(core: Core, { quiet, log }: JamDeps): Jam {
   /** The same for new chords: on from the same bar of the same round, as far as there is one. */
   function resing(next: Partial<Choice>): void {
     over(() => {
-      const long = roundBeats();
-      const round = Math.floor(stands / long + NEARLY);
-      const bar = Math.floor((stands - round * long) / BEATS_TO_A_BAR + NEARLY);
+      const round = passedAt(stands);
+      const bar = Math.floor((stands - startOf(round)) / BEATS_TO_A_BAR + NEARLY);
       keep(next);
-      stands = round * roundBeats() + Math.min(bar, song().chords.length - 1) * BEATS_TO_A_BAR;
+      stands = startOf(round) + Math.min(bar, roundAt(round).song.chords.length - 1) * BEATS_TO_A_BAR;
     });
   }
 
@@ -304,6 +418,14 @@ export function createJam(core: Core, { quiet, log }: JamDeps): Jam {
         keep({ style, tempo: STYLES[style].tempo, progression: jamProgressions(style, isMinorKey(choice.key))[0]?.value ?? "" });
       });
     },
+    setSolos(on) {
+      if (on === choice.solos) return;
+      movesFrom = 0;
+      over(() => {
+        stands = 0;
+        keep({ solos: on });
+      });
+    },
     setKey(tonic, minor) {
       const was = isMinorKey(choice.key);
       // From minor to major the key stays on its note, by the name it has there.
@@ -332,12 +454,12 @@ export function createJam(core: Core, { quiet, log }: JamDeps): Jam {
       view.refresh();
     },
     toChord(index) {
-      if (!Number.isInteger(index) || index < 0 || index >= song().chords.length) return;
-      over(() => void (stands = Math.floor(stands / roundBeats() + NEARLY) * roundBeats() + index * BEATS_TO_A_BAR));
+      if (!Number.isInteger(index) || index < 0 || index >= roundAt(passedAt(beatNow())).song.chords.length) return;
+      over(() => void (stands = startOf(passedAt(stands)) + index * BEATS_TO_A_BAR));
     },
     toRound(index) {
-      if (!Number.isInteger(index) || index < 0 || index >= STYLES[choice.style].form.length) return;
-      over(() => void (stands = index * roundBeats()));
+      if (!Number.isInteger(index) || index < 0 || index >= rounds().length) return;
+      over(() => void (stands = startOf(index)));
     },
     setShow(show) {
       keep({ show });
@@ -353,28 +475,43 @@ export function createJam(core: Core, { quiet, log }: JamDeps): Jam {
     },
     setBox(box) {
       if (!Number.isInteger(box) || box < 1 || box > 5) return;
-      keep({ box, boxMoves: false });
+      const inst = core.instrument();
+      const own = roundAt(passedAt(beatNow())).song;
+      if (own.scale.name === song().scale.name) {
+        inBridge = undefined;
+        keep({ box, boxMoves: false });
+      } else {
+        // Chosen in a bridge: back in the song the hand stays there too.
+        const chosen = boxesOf(inst, own)[box - 1];
+        if (chosen === undefined) return;
+        inBridge = box;
+        keep({ box: jamBoxNear(inst, boxesOf(inst, song()), chosen)?.number ?? choice.box, boxMoves: false });
+      }
       view.refresh();
     },
     setBoxMoves(on) {
       // It moves on from the box that is shown, and stops at it.
-      keep({ box: view.getState().box || 1, boxMoves: on });
-      movesFrom = Math.floor(beatNow() / roundBeats() + NEARLY);
+      const passed = passedAt(beatNow());
+      const count = boxesOf(core.instrument(), song()).length;
+      const box = choice.boxMoves && count > 0 ? ((choice.box - 1 + Math.max(0, passed - movesFrom)) % count) + 1 : choice.box;
+      inBridge = undefined;
+      keep({ box, boxMoves: on });
+      movesFrom = passed;
       view.refresh();
     },
   };
 
+  /** The places of a turn of the guitar, each once. */
+  const placesOf = (notes: readonly SoloNote[]): readonly JamSpot[] =>
+    memo("places", [notes], () => notes.filter((n, i) => notes.findIndex((m) => m.string === n.string && m.fret === n.fret) === i).map(({ string, fret }) => ({ string, fret })));
+
   /** What the neck shows over a chord, and the words for it. */
-  function neckOf(inst: Instrument, box: number, at: number, goal: number | null): JamNeckState | null {
+  function neckOf(inst: Instrument, now: JamSong, area: JamBox | undefined, at: number, next: JamChord | null, solo: readonly JamSpot[]): JamNeckState | null {
     const { handedness } = core.settings();
     const { show, land, names } = choice;
-    const now = song();
-    const boxes = memo("boxes", [inst, now], () => jamBoxes(inst, now));
-    return memo("neck", [inst, handedness, now, show, land, names, box, at, goal], () => {
-      const area = boxes[box - 1];
+    return memo("neck", [inst, handedness, now, show, land, names, area, at, next, solo], () => {
       const chord = now.chords[at];
       if (area === undefined || chord === undefined) return null;
-      const next = goal === null ? null : (now.chords[goal] ?? null);
       const picture = jamPicture(inst, now, area, chord, next, { show, land, names });
       const places = picture.goals.map((g) => `string ${String(g.string)}, fret ${String(g.fret)}`).join("; ");
       return {
@@ -382,6 +519,7 @@ export function createJam(core: Core, { quiet, log }: JamDeps): Jam {
         from: area.from,
         to: area.to,
         ...picture,
+        solo,
         words: `${chord.name}: ${chord.tones.map((t) => t.name).join(", ")}.${next === null || places === "" ? "" : ` Land on ${next.name} at ${places}.`}`,
       };
     });
@@ -390,24 +528,34 @@ export function createJam(core: Core, { quiet, log }: JamDeps): Jam {
   function build(): JamState {
     const beat = beatNow();
     shown = Math.floor(beat + NEARLY);
-    const now = song();
+    const passed = passedAt(shown);
+    const round = roundAt(passed);
+    const now = round.song;
     const { tonic } = choice.key;
     const minor = isMinorKey(choice.key);
-    const long = roundBeats();
-    const passed = Math.floor(shown / long);
-    const inRound = shown - passed * long;
+    const inRound = shown - startOf(passed);
     const chord = Math.floor(inRound / BEATS_TO_A_BAR);
     const inBar = inRound % BEATS_TO_A_BAR;
-    const count = now.chords.length;
-    // Two bars of a chord are one change.
-    let bars = 1;
-    while (bars < count && now.chords[(chord + bars) % count]?.name === now.chords[chord]?.name) bars++;
-    const goal = (chord + bars) % count;
-    const inst = core.instrument();
-    const boxes = memo("boxes", [inst, now], () => jamBoxes(inst, now)).length;
-    const box = boxes === 0 ? 0 : choice.boxMoves ? ((choice.box - 1 + Math.max(0, passed - movesFrom)) % boxes) + 1 : Math.min(choice.box, boxes);
-    const neck = neckOf(inst, box, chord, bars === 1 ? goal : null);
     const sings = now.chords[chord];
+    // Two bars of a chord are one change, also from one round to the next.
+    let [goal, bars, ahead] = [chord + 1, 1, passed];
+    for (; bars < MOST_BARS; goal++, bars++) {
+      if (goal === roundAt(ahead).song.chords.length) [goal, ahead] = [0, ahead + 1];
+      if (roundAt(ahead).song.chords[goal]?.name !== sings?.name) break;
+    }
+    const then = roundAt(ahead).song;
+    const coming = then.chords[goal] ?? null;
+    const after = roundAt(passed + 1).song.scale.name;
+    const inst = core.instrument();
+    const boxes = boxesOf(inst, now).length;
+    const hand = boxes === 0 ? undefined : handAt(inst, passed);
+    const box = hand?.number ?? 0;
+    const { turns } = round;
+    const turnBeats = round.beats / Math.max(1, turns.length);
+    const inTurns = Math.floor(inRound / turnBeats);
+    const who = turns[inTurns];
+    const solo = hand === undefined ? NO_SOLO : (solosOf(passed)[inTurns] ?? NO_SOLO);
+    const neck = neckOf(inst, now, hand?.box, chord, bars === 1 ? coming : null, placesOf(solo));
     const label = `${noteText(tonic)} ${minor ? "minor" : "major"}`;
     return {
       playing: run !== undefined ? "yes" : loading ? "loading" : "no",
@@ -421,12 +569,15 @@ export function createJam(core: Core, { quiet, log }: JamDeps): Jam {
       keyLabel: label,
       progressions: memo("progressions", [choice.style, minor], () => jamProgressions(choice.style, minor)),
       progression: choice.progression,
+      solos: choice.solos,
+      turn: memo("turn", [who, inRound], () => (who === undefined ? null : { who, beats: turnBeats - (inRound % turnBeats) })),
       tempo: choice.tempo,
       parts: choice.parts,
       chords: memo("chords", [now], () => now.chords.map(({ name, numeral, tones }) => ({ name, numeral, notes: tones.map((t) => t.name).join(" ") }))),
-      form: STYLES[choice.style].form,
+      form: memo("form", [rounds()], () => rounds().map(({ name, full }) => ({ name, full }))),
       at: memo("at", [roundOf(passed), chord, inBar], () => ({ round: roundOf(passed), chord, beat: inBar })),
-      next: memo("next", [goal, bars, inBar], () => ({ chord: goal, beats: bars * BEATS_TO_A_BAR - inBar })),
+      next: memo("next", [then === now ? goal : null, coming, bars, inBar], () => ({ chord: then === now ? goal : null, name: coming?.name ?? "", beats: bars * BEATS_TO_A_BAR - inBar })),
+      soon: after !== now.scale.name && round.beats - inRound <= SOON_BEATS ? after : null,
       show: choice.show,
       land: choice.land,
       names: choice.names,
@@ -449,14 +600,16 @@ export function createJam(core: Core, { quiet, log }: JamDeps): Jam {
   return {
     ...view,
     now() {
+      const { next, neck, turn, at } = view.getState();
       const beat = beatNow();
-      const long = roundBeats();
-      const inRound = beat - Math.floor(beat / long + NEARLY) * long;
-      const { next, at } = view.getState();
       // The state is a beat old at most: what is left is counted from the beat it was made for.
-      const madeFor = at.chord * BEATS_TO_A_BAR + at.beat;
-      const since = (((inRound - madeFor) % long) + long) % long;
-      return { round: Math.max(0, inRound), left: Math.max(0, next.beats - (since > long / 2 ? 0 : since)) };
+      const since = Math.max(0, beat - shown);
+      const passed = passedAt(beat);
+      const inRound = Math.max(0, beat - startOf(passed));
+      const places = neck?.solo ?? [];
+      const plays = run === undefined || turn?.who !== "band" || at.round !== roundOf(passed) ? undefined : solosOf(passed).flat().find((s) => inRound >= s.at && inRound < s.at + s.beats);
+      const solo = plays === undefined ? -1 : places.findIndex((p) => p.string === plays.string && p.fret === plays.fret);
+      return { round: inRound, left: Math.max(0, next.beats - since), solo: solo < 0 ? null : solo };
     },
   };
 }

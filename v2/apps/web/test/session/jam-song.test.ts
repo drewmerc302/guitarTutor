@@ -5,9 +5,10 @@ import { describe, expect, it } from "vitest";
 import type { BandNote } from "../../src/audio/band";
 import { BALLAD, balladRound, voicingOf } from "../../src/session/jamBallad";
 import { FUNK, LEAN, funkRound, funkVoicing } from "../../src/session/jamFunk";
-import { JAM_FRETS, jamBoxes, jamPicture, jamProgressions, jamSong, type JamLook, type JamSong } from "../../src/session/jamSong";
+import { JAM_FRETS, chordIn, jamBoxes, jamBoxNear, jamBridge, jamPicture, jamProgressions, jamSong, type JamLook, type JamSong } from "../../src/session/jamSong";
 import { ROCK, rockRound } from "../../src/session/jamRock";
 import { SECOND, SHUFFLE, shuffleRound, shuffleVoicing } from "../../src/session/jamShuffle";
+import { TRADES, soloOf } from "../../src/session/jamSolo";
 import { rootRow } from "../../src/session/music";
 import type { JamStyle } from "../../src/session/types";
 
@@ -76,6 +77,148 @@ describe("the songs of the Jam page", () => {
       const boxes = jamBoxes(STANDARD, song);
       expect(boxes, name).toHaveLength(5);
       for (const b of boxes) expect(b.from >= 0 && b.to <= JAM_FRETS, `${name}: ${String(b.from)} to ${String(b.to)}`).toBe(true);
+    }
+  });
+});
+
+const STYLES: readonly JamStyle[] = ["ballad", "rock", "shuffle", "funk"];
+/** The bridge of each style in every key. */
+const bridgesOf = (style: JamStyle): { name: string; home: JamSong; song: JamSong }[] =>
+  [true, false].flatMap((minor) => rootRow(A, minor).map(({ note, label }) => ({ name: `${style} in ${label} ${minor ? "minor" : "major"}`, home: jamSong(style, key(note, minor), ""), song: jamBridge(style, key(note, minor)) })));
+
+describe("the bridge", () => {
+  const text = (song: JamSong): string => `${song.scale.name}: ${song.chords.map((c) => c.name).join(" ")}`;
+
+  it("goes up a fourth from a minor key, and to the minor key on the same root from a major one", () => {
+    expect(text(jamBridge("ballad", key(A, true)))).toBe("D minor pentatonic: Bb F Dm C");
+    expect(text(jamBridge("rock", key(A, false)))).toBe("A minor pentatonic: F C Am G");
+    expect(text(jamBridge("funk", key(A, true)))).toBe("D minor pentatonic: Dm7 F G7 G7");
+    expect(text(jamBridge("funk", key(A, false)))).toBe("A minor pentatonic: Am7 C D7 D7");
+    // No key with seven flats or more where there is one with fewer sharps.
+    expect(text(jamBridge("rock", key({ letter: "A", accidental: -1 }, false)))).toBe("G# minor pentatonic: E B G#m F#");
+  });
+
+  it("stays in the key in a blues, and goes over its fourth chord", () => {
+    expect(text(jamBridge("shuffle", key(A, false)))).toBe("A minor pentatonic: D7 D7 A7 A7 D7 D7 B7 E7");
+    expect(text(jamBridge("shuffle", key(A, true)))).toBe("A minor pentatonic: Dm7 Dm7 Am7 Am7 Dm7 Dm7 F7 E7");
+  });
+
+  it("begins on another chord than the song ends on, and leads back to another one than its own last", () => {
+    for (const style of STYLES) for (const { name, home, song } of bridgesOf(style)) {
+      expect(song.chords[0]!.name, name).not.toBe(home.chords.at(-1)!.name);
+      expect(song.chords.at(-1)!.name, name).not.toBe(home.chords[0]!.name);
+    }
+  });
+
+  it("has a box near each one of the song, so that the hand can stay", () => {
+    for (const style of STYLES) for (const { name, home, song } of bridgesOf(style)) {
+      const boxes = jamBoxes(STANDARD, song);
+      for (const hand of jamBoxes(STANDARD, home)) {
+        const near = jamBoxNear(STANDARD, boxes, hand)!;
+        expect(Math.abs(near.box.from - hand.from), `${name}, from fret ${String(hand.from)}`).toBeLessThanOrEqual(3);
+        expect(near.box.from >= 0 && near.box.to <= JAM_FRETS, name).toBe(true);
+        for (const n of near.box.notes) expect(song.scale.tones.map((t) => t.pitch), name).toContain(pitchOf(n));
+      }
+    }
+  });
+
+  it("is played in every key with notes of its chords and its scale, in the range of each player, in order and inside the round", () => {
+    const PLAYED: Readonly<Record<JamStyle, { form: readonly { name: string }[]; round: typeof balladRound }>> = {
+      ballad: { form: BALLAD, round: balladRound },
+      rock: { form: ROCK, round: rockRound },
+      shuffle: { form: SHUFFLE, round: shuffleRound },
+      funk: { form: FUNK, round: funkRound },
+    };
+    const RANGES: Readonly<Record<string, readonly [number, number]>> = { bass: [26, 53], keys: [36, 84], picked: [36, 76], pad: [48, 84], crunch: [36, 64], jangle: [55, 80], organ: [52, 80], chop: [50, 80], boogie: [40, 63], scratch: [49, 82], line: [55, 78], clav: [43, 69] };
+    for (const style of STYLES) for (const { name, song } of bridgesOf(style)) {
+      const { form, round } = PLAYED[style];
+      const chords = song.chords.map((c) => c.symbol);
+      const mode = style === "funk" ? "dorian" : song.key.mode;
+      const inKey = SCALES[mode].intervals.map((i) => (pc(song.key.tonic) + i) % 12);
+      form.forEach((r, i) => {
+        if (r.name !== "Bridge") return;
+        const notes = round(chords, song.key, i);
+        notes.forEach((n, at) => {
+          const what = `${name}, round ${String(i)}, ${n.player} at ${String(n.at)}`;
+          expect(n.at, what).toBeGreaterThanOrEqual(at === 0 ? 0 : notes[at - 1]!.at);
+          expect(n.at, what).toBeLessThan(chords.length * 4);
+          if (n.player === "drums") return;
+          const chord = song.chords[Math.floor(n.at / 4)]!.tones.map((t) => t.pitch);
+          const fits = new Set([...chord, ...inKey, ...(song.key.mode === "ionian" ? [2, 9].map((s) => (chord[0]! + s) % 12) : [])]);
+          for (const midi of "midis" in n ? n.midis : [n.midi]) {
+            const [low, high] = RANGES[n.player]!;
+            expect(midi >= low && midi <= high, `${what}: ${String(midi)}`).toBe(true);
+            if (n.player !== "bass") expect(fits.has(midi % 12), `${what}: ${String(midi)}`).toBe(true);
+            else if (n.at % 4 === 0) expect(chord, what).toContain(midi % 12);
+          }
+        });
+      });
+    }
+  });
+});
+
+describe("the solos", () => {
+  /** What the guitar plays over, for each of its turns: with the bars that a turn has in the style. */
+  const turnsOf = (style: JamStyle): { name: string; song: JamSong; bars: number[] }[] =>
+    [...songsOf(style), ...bridgesOf(style)].flatMap(({ name, song }) => {
+      const long = style === "shuffle" ? 4 : song.chords.length;
+      return Array.from({ length: song.chords.length / long }, (_, i) => ({ name: `${name}, turn ${String(i + 1)}`, song, bars: Array.from({ length: long }, (_, bar) => i * long + bar) }));
+    });
+
+  it("are of the scale and the chords, in the box, one note at a time, and land on the note of each new chord that the neck shows", () => {
+    for (const style of STYLES) for (const { name, song, bars } of turnsOf(style)) {
+      const chords = bars.map((bar) => song.chords[bar]!);
+      const scale = song.scale.tones.map((t) => t.pitch);
+      jamBoxes(STANDARD, song).forEach((box, b) => {
+        for (const phrase of [0, 1, 2, 3]) for (const land of ["root", "third", "closest"] as const) {
+          const what = `${style}, ${name}, box ${String(b + 1)}, phrase ${String(phrase)}, ${land}`;
+          const notes = soloOf(style, phrase, STANDARD, box, chords, land);
+          const faults: string[] = [];
+          notes.forEach((n, i) => {
+            const chord = chords[Math.floor(n.at / 4)]!;
+            const next = notes[i + 1];
+            if (n.midi % 12 !== pitchOf(n) || n.fret < box.from || n.fret > box.to) faults.push(`${place(n)} is not ${String(n.midi)}`);
+            if (next !== undefined && (next.at <= n.at || n.at + n.beats > next.at + 0.03)) faults.push(`${String(n.at)} runs into the next`);
+            if (!n.lands && ![...scale, ...chord.tones.map((t) => t.pitch), ...chords.flatMap((c) => c.tones.map((t) => t.pitch))].includes(n.midi % 12)) faults.push(`${String(n.midi)} is foreign`);
+            if (n.lands) {
+              const step = chord.tones.find((t) => t.pitch === n.midi % 12)?.step ?? "none";
+              /** The wanted note on the strings it plays on, within reach of the note before. */
+              const near = (s: string, from: number): boolean => chordIn(STANDARD, chord, box).some((c) => c.string < 5 && c.tone.step.endsWith(s) && Math.abs(STANDARD.tuning[c.string - 1]! + c.fret - from) <= 9);
+              const wanted = land === "root" ? "R" : land === "third" ? "3" : "";
+              if (step === "none" || (land === "closest" ? step.endsWith("7") : !step.endsWith(wanted) && i > 0 && near(wanted, notes[i - 1]!.midi))) faults.push(`lands on ${step} of ${chord.name}`);
+            }
+          });
+          expect(notes.filter((n) => n.lands), what).toHaveLength(chords.length);
+          expect(faults, what).toEqual([]);
+          // The last beat belongs to the one whose turn is next.
+          expect(Math.max(...notes.map((n) => n.at + n.beats)), what).toBeLessThanOrEqual(chords.length * 4 - 1);
+          // A line, and not leaps.
+          const leaps = notes.slice(1).map((n, i) => Math.abs(n.midi - notes[i]!.midi));
+          expect(Math.max(...leaps), what).toBeLessThanOrEqual(9);
+        }
+      });
+    }
+  });
+
+  it("are four different ones to a style, that move and are not one note", () => {
+    for (const style of STYLES) {
+      const song = jamSong(style, key(A, true), "");
+      const box = jamBoxes(STANDARD, song)[0]!;
+      const phrases = [0, 1, 2, 3].map((i) => soloOf(style, i, STANDARD, box, song.chords.slice(0, 4), "root"));
+      expect(new Set(phrases.map((p) => JSON.stringify(p))).size, style).toBe(4);
+      for (const p of phrases) expect(new Set(p.map((n) => n.midi)).size, style).toBeGreaterThan(3);
+    }
+  });
+
+  it("take turns with the player, over rounds of the song that are there, the bridge one of them", () => {
+    const FORMS = { ballad: BALLAD, rock: ROCK, shuffle: SHUFFLE, funk: FUNK } as const;
+    for (const style of STYLES) {
+      const turns = TRADES[style].flatMap((r) => r.turns);
+      turns.forEach((who, i) => expect(who, `${style}, turn ${String(i + 1)}`).toBe(i % 2 === 0 ? "band" : "you"));
+      expect(turns.length % 2, style).toBe(0);
+      const under = TRADES[style].map((r) => FORMS[style][r.as]!.name as string);
+      expect(under, style).toContain("Bridge");
+      for (const name of ["Intro", "Break", "Lift", "Rise", "Stops"]) expect(under, style).not.toContain(name);
     }
   });
 });
@@ -229,7 +372,7 @@ describe("what the band plays", () => {
       if (name === "Lift") expect(notes.filter((n) => n.at > 15 || ("beats" in n && n.player !== "pad" && n.at + n.beats > 15.5)), name).toEqual([]);
     });
     const has = (i: number, player: BandNote["player"]): boolean => rounds[i]!.some((n) => n.player === player);
-    expect([4, 5, 8, 9].map((i) => has(i, "picked"))).toEqual([false, false, true, true]);
+    expect([4, 5, 10, 11].map((i) => has(i, "picked"))).toEqual([false, false, true, true]);
     expect([1, 2].map((i) => has(i, "jangle"))).toEqual([false, true]);
   });
 
@@ -298,8 +441,8 @@ describe("what the band plays", () => {
     expect(stops.filter((n) => n.at < 15 && n.at % 4 !== 0 && n.player !== "drums")).toEqual([]);
     expect(stops.some((n) => n.at > 16 && n.player === "boogie")).toBe(true);
     const players = SHUFFLE.map((_, i) => new Set(round(i).map((n) => n.player)));
-    expect(players.map((p) => p.has("keys"))).toEqual([false, true, true, true, true]);
-    expect(players.map((p) => p.has("organ"))).toEqual([false, false, true, true, true]);
+    expect(players.map((p) => p.has("keys"))).toEqual([false, true, true, true, true, true]);
+    expect(players.map((p) => p.has("organ"))).toEqual([false, false, true, true, true, true]);
     for (const p of players) expect(["drums", "bass", "boogie"].every((name) => p.has(name as BandNote["player"]))).toBe(true);
   });
 
@@ -358,7 +501,9 @@ describe("what the band plays", () => {
     expect(players[2]).toBe("bass drums line scratch");
     expect(players[3]).toBe("bass drums keys line scratch");
     expect(players[4]).toBe("bass clav drums keys line scratch");
-    expect(players[9]).toBe("bass clav drums keys line organ scratch");
+    expect(players[6]).toBe("bass drums keys line organ scratch");
+    expect(players[7]).toBe("bass clav drums keys line organ scratch");
+    expect(players[11]).toBe("bass clav drums keys line organ scratch");
     const chordsOf = (i: number): number => rounds[i]!.filter((n) => n.player === "scratch" && n.how !== "dead").length;
     expect(chordsOf(FUNK.findIndex((r) => r.name === "Break"))).toBe(0);
     expect(chordsOf(4)).toBeGreaterThan(chordsOf(1));

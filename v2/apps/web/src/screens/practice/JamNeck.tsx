@@ -36,9 +36,10 @@ function markersOf(neck: NeckVM, notes: readonly JamNote[]): MarkerVM[] {
   });
 }
 
-function followOf(neck: NeckVM, { notes, elsewhere, goals, moves }: JamNeckState): NeckFollow {
+function followOf(neck: NeckVM, { notes, elsewhere, goals, moves, solo }: JamNeckState): NeckFollow {
   return {
     quiet: new Set(notes.filter((n) => n.is === "scale").map(keyOf)),
+    solo: solo.flatMap(({ string, fret }) => placeOn(neck, string, fret) ?? []),
     dots: elsewhere.flatMap(({ string, fret }) => placeOn(neck, string, fret) ?? []),
     landings: goals.flatMap(({ string, fret, label, held }) => {
       const at = placeOn(neck, string, fret);

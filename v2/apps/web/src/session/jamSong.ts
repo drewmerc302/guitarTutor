@@ -1,9 +1,9 @@
 /** What the Jam page plays over: the chords of a key, the scale over them, and where on the neck both of them are. Pure. */
 
-import type { ChordSymbol, Instrument, Key, NoteName, ScaleId, TriadQualityId, TriadVoicing } from "@gt/contracts";
+import type { ChordSymbol, Instrument, Key, NoteName, PitchClass, ProgressionPreset, ScaleId, TriadQualityId, TriadVoicing } from "@gt/contracts";
 import { noteAt, positions, triadVoicings } from "@gt/fretboard";
 import { CHORDS, PROGRESSION_PRESETS, SCALES, pc, resolvePreset, romanNumeral, spellChord } from "@gt/theory";
-import { chordDegrees, chordText, isTriad, noteAtDegree, noteText } from "./music";
+import { chordDegrees, chordText, isTriad, noteAtDegree, noteText, usualRoot } from "./music";
 import type { JamLand, JamMove, JamNames, JamNote, JamShow, JamSpot, JamStyle } from "./types";
 
 /** The progressions to choose from in each style, in a minor key and in a major one, a bar to a chord. */
@@ -15,7 +15,21 @@ const PROGRESSIONS: Readonly<Record<JamStyle, Readonly<Record<"minor" | "major",
   funk: { minor: ["dorian-vamp"], major: ["mixolydian-vamp"] },
 };
 /** How many bars each chord of a vamp has, where it is not one. */
-const BARS: Readonly<Record<string, readonly number[]>> = { "dorian-vamp": [2, 2], "mixolydian-vamp": [1, 1, 2] };
+const BARS: Readonly<Record<string, readonly number[]>> = { "dorian-vamp": [2, 2], "mixolydian-vamp": [1, 1, 2], "funk-bridge": [1, 1, 2] };
+
+const SEVENTHS = (n: number): "7"[] => Array.from({ length: n }, () => "7");
+/** The bridges, which are only heard here. That of a song and of a funk is in a minor key of its own; that of a blues stays in the key and goes over the fourth chord. */
+const BRIDGES: Readonly<Record<"song" | "funk" | "blues" | "minorBlues", ProgressionPreset>> = {
+  song: { id: "song-bridge", name: "Bridge", degrees: [{ degree: 6, accidental: -1 }, { degree: 3, accidental: -1 }, { degree: 1 }, { degree: 7, accidental: -1 }], qualities: ["maj", "maj", "m", "maj"] },
+  funk: { id: "funk-bridge", name: "Bridge", degrees: [{ degree: 1 }, { degree: 3, accidental: -1 }, { degree: 4 }], qualities: ["m7", "maj", "7"] },
+  blues: { id: "blues-bridge", name: "Bridge", degrees: [4, 4, 1, 1, 4, 4, 2, 5].map((degree) => ({ degree: degree as 1 | 2 | 4 | 5 })), qualities: SEVENTHS(8) },
+  minorBlues: {
+    id: "minor-blues-bridge",
+    name: "Bridge",
+    degrees: [{ degree: 4 }, { degree: 4 }, { degree: 1 }, { degree: 1 }, { degree: 4 }, { degree: 4 }, { degree: 6, accidental: -1 }, { degree: 5 }],
+    qualities: ["m7", "m7", "m7", "m7", "m7", "m7", "7", "7"],
+  },
+};
 /** Names that are shorter here, where the other ones of the style are beside them. */
 const SHORT_NAMES: Readonly<Record<string, string>> = { "twelve-bar-quick-change": "Quick change" };
 
@@ -61,7 +75,19 @@ const tone = (note: NoteName, step: string): Tone => ({ pitch: pc(note), name: n
 export function jamSong(style: JamStyle, key: Key, progression: string): JamSong {
   const minor = isMinorKey(key);
   const ids = jamProgressions(style, minor).map((p) => p.value);
-  const preset = PROGRESSION_PRESETS.find((p) => p.id === (ids.includes(progression) ? progression : ids[0]));
+  return songOf(style, key, PROGRESSION_PRESETS.find((p) => p.id === (ids.includes(progression) ? progression : ids[0])));
+}
+
+/** The bridge of a song in a key. From a minor key it goes up a fourth, and from a major one to the minor key on the same root: the scale is another one there. */
+export function jamBridge(style: JamStyle, key: Key): JamSong {
+  const minor = isMinorKey(key);
+  if (style === "shuffle") return songOf(style, key, minor ? BRIDGES.minorBlues : BRIDGES.blues);
+  const tonic = usualRoot(((pc(key.tonic) + (minor ? 5 : 0)) % 12) as PitchClass, true).note;
+  return songOf(style, { tonic, mode: "aeolian" }, style === "funk" ? BRIDGES.funk : BRIDGES.song);
+}
+
+function songOf(style: JamStyle, key: Key, preset: ProgressionPreset | undefined): JamSong {
+  const minor = isMinorKey(key);
   const resolved = preset === undefined ? undefined : resolvePreset(preset, key);
   const bars = BARS[preset?.id ?? ""];
   if (resolved?.ok !== true) throw new Error("jam: a progression of the page has no chords in this key");
@@ -101,6 +127,17 @@ export function jamBoxes(inst: Instrument, song: JamSong): JamBox[] {
   return found.value.map(({ loFret, hiFret, notes }) => ({ from: loFret, to: hiFret, notes: notes.map(({ string, fret }) => ({ string, fret })) }));
 }
 
+/** The box that is nearest to where the hand is, an octave up or down where that is nearer, and its number from 1. */
+export function jamBoxNear(inst: Instrument, boxes: readonly JamBox[], hand: JamBox): { box: JamBox; number: number } | undefined {
+  const top = Math.min(JAM_FRETS, inst.frets);
+  const away = ({ box }: { box: JamBox }): number => Math.abs(box.from + box.to - hand.from - hand.to);
+  return boxes
+    .flatMap((box, i) =>
+      [0, -12, 12].flatMap((by) => (box.from + by < 0 || (by !== 0 && box.to + by > top) ? [] : [{ number: i + 1, box: by === 0 ? box : { from: box.from + by, to: box.to + by, notes: box.notes.map((n) => ({ string: n.string, fret: n.fret + by })) } }])),
+    )
+    .sort((a, b) => away(a) - away(b))[0];
+}
+
 const same = (a: JamSpot, b: JamSpot): boolean => a.string === b.string && a.fret === b.fret;
 
 interface Found extends JamSpot {
@@ -108,13 +145,13 @@ interface Found extends JamSpot {
 }
 
 /** The pitch at a place, or `undefined` off the neck. */
-function pitchAt(inst: Instrument, string: number, fret: number): number | undefined {
+export function pitchAt(inst: Instrument, string: number, fret: number): number | undefined {
   const r = noteAt(inst, string, fret);
   return r.ok ? r.value : undefined;
 }
 
 /** The notes of a chord in a box: those the scale has there, and the ones it has not, within the same frets. Each pitch once. */
-function tonesIn(inst: Instrument, chord: JamChord, box: JamBox): Found[] {
+export function chordIn(inst: Instrument, chord: JamChord, box: JamBox): Found[] {
   const out: Found[] = [];
   const pitches = new Set<number>();
   const add = (at: JamSpot): void => {
@@ -170,8 +207,8 @@ export interface JamPicture {
 export function jamPicture(inst: Instrument, song: JamSong, box: JamBox, now: JamChord, next: JamChord | null, look: JamLook): JamPicture {
   const triads = look.show === "triads";
   const nameOf = (t: Tone): string => (look.names === "notes" ? t.name : t.step);
-  const here = triads ? triadNear(inst, now, (box.from + box.to) / 2) : tonesIn(inst, now, box);
-  const then = next === null ? [] : triads ? triadNear(inst, next, here.length === 0 ? (box.from + box.to) / 2 : middle(here)) : tonesIn(inst, next, box);
+  const here = triads ? triadNear(inst, now, (box.from + box.to) / 2) : chordIn(inst, now, box);
+  const then = next === null ? [] : triads ? triadNear(inst, next, here.length === 0 ? (box.from + box.to) / 2 : middle(here)) : chordIn(inst, next, box);
 
   let goals: Found[] = [];
   const moves: JamMove[] = [];

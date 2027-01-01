@@ -10,13 +10,15 @@ import type { BandNote } from "../audio/band";
 import { BEATS_TO_A_BAR, closeTo, mod12, voicingOf, walk, type Voicing } from "./jamBallad";
 
 /** The rounds from the top: what each is called, and how full it is, of 100. */
-export const ROCK: readonly { name: "Intro" | "Verse" | "Lift" | "Chorus" | "Break"; full: number }[] = [
+export const ROCK: readonly { name: "Intro" | "Verse" | "Lift" | "Chorus" | "Bridge" | "Break"; full: number }[] = [
   { name: "Intro", full: 25 },
   { name: "Verse", full: 45 },
   { name: "Verse", full: 55 },
   { name: "Lift", full: 70 },
   { name: "Chorus", full: 90 },
   { name: "Chorus", full: 90 },
+  { name: "Bridge", full: 60 },
+  { name: "Bridge", full: 75 },
   { name: "Break", full: 30 },
   { name: "Lift", full: 70 },
   { name: "Chorus", full: 100 },
@@ -64,6 +66,8 @@ export function rockRound(chords: readonly ChordSymbol[], key: Key, round: numbe
   /** How many rounds of this name came before it. */
   const before = ROCK.slice(0, round).filter((r) => r.name === name).length;
   const [intro, verse, lift, chorus, rest] = [name === "Intro", name === "Verse", name === "Lift", name === "Chorus", name === "Break"];
+  const bridge = name === "Bridge";
+  const secondBridge = bridge && before > 0;
   const secondVerse = verse && before > 0;
   const afterBreak = round > ROCK.findIndex((r) => r.name === "Break");
   const out: BandNote[] = [];
@@ -97,8 +101,13 @@ export function rockRound(chords: readonly ChordSymbol[], key: Key, round: numbe
       for (let b = 0; b < (end ? 3 : 4); b++) loud(b, 0.9, (end ? 0.62 : 0.56) + 0.04 * b);
       if (end) loud(3, 0.4, 0.8);
     } else if (chorus) for (const [at, beats, level] of RINGS[odd ? 1 : 0] ?? []) loud(at, beats, level);
+    else if (bridge) {
+      // One stroke that rings, and the second time two.
+      loud(0, secondBridge ? 2.4 : 3.9, 0.8);
+      if (secondBridge) loud(2.5, 1.4, 0.72);
+    }
 
-    for (const [at, beats, level] of secondVerse ? SOFT_STRUMS : chorus || lift ? STRUMS : []) {
+    for (const [at, beats, level] of secondVerse || bridge ? SOFT_STRUMS : chorus || lift ? STRUMS : []) {
       if (!stop || at < 3.5) out.push({ player: "jangle", at: start + at, midis: v.strum, beats, level: level * (lift ? 0.6 : 0.8), up: at % 1 !== 0 });
     }
 
@@ -119,7 +128,7 @@ export function rockRound(chords: readonly ChordSymbol[], key: Key, round: numbe
       }
     }
 
-    if (secondVerse || lift || rest) v.pad.forEach((midi) => void out.push({ player: "pad", at: start, midi, beats: BEATS_TO_A_BAR }));
+    if (secondVerse || lift || bridge || rest) v.pad.forEach((midi) => void out.push({ player: "pad", at: start, midi, beats: BEATS_TO_A_BAR }));
     if (lift) {
       for (let b = 0; b < (stop ? 3 : 4); b++) {
         keys(v.right, b, 0.45, 60 + 4 * bar);
@@ -131,6 +140,9 @@ export function rockRound(chords: readonly ChordSymbol[], key: Key, round: numbe
       keys(v.high, 2.5, 1.4, 70);
       // The organ swells at full speed into the next round.
       out.push({ player: "organ", at: start, midis: v.organ, beats: 3.9, from: 0.5, level: end ? 0.8 : 0.52, ...(end ? { fast: true } : bar === 0 ? { fast: false } : {}) });
+    } else if (bridge) {
+      keys(v.high, 0, 2.4, 70);
+      keys(v.high, 2.5, 1.4, 62);
     } else if (rest) {
       keys(v.right, 0, 3.8, 68);
       keys(v.high.slice(-1), 2.5, 1.2, 60);
@@ -163,6 +175,15 @@ export function rockRound(chords: readonly ChordSymbol[], key: Key, round: numbe
         hit("snare", 3, 0.95);
         hit("crash", 3, 0.7);
       }
+    } else if (bridge) {
+      // Half as fast, with the low tom under it: the snare is on the third beat alone.
+      if (bar === 0) hit("crash", 0, 0.85);
+      for (const at of odd ? [0, 1.5, 2.5] : [0, 0.5, 2.5]) hit("kick", at, at === 0 ? 1 : 0.8);
+      const fill = secondBridge && end;
+      hit("snare", 2, 1, 0.006);
+      for (let b = 0; b < (fill ? 3 : 4); b++) hit("ride", b, b % 2 === 0 ? 0.7 : 0.55);
+      for (const at of [1, 3.5]) if (!fill || at < 2.5) hit("tom-low", at, 0.5);
+      if (fill) for (const [at, piece, velocity] of FILL) hit(piece, at, velocity);
     } else {
       // Eighths on the hat, the snare on two and four, and a kick that pushes past the third beat.
       const fill = end && (secondVerse || (chorus && before % 2 === 1));

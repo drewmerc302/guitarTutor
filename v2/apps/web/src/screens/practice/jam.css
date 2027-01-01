@@ -80,6 +80,42 @@
   font: 700 0.875rem / 1.2 var(--op-font-text);
 }
 
+/* ---- Whose turn it is ---- */
+
+.op .jam-turn {
+  display: flex;
+  align-items: baseline;
+  gap: 4px 12px;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 5px 11px;
+  border-radius: var(--op-corner);
+  background: var(--op-paper);
+  box-shadow: inset 0 0 0 var(--op-rule-edge) var(--op-ink);
+  font: 400 0.875rem / 1.2 var(--op-font-text);
+}
+
+.op .jam-turn[data-who="you"] {
+  background: var(--op-ink);
+  color: var(--op-paper);
+}
+
+.op .jam-turn > strong,
+.op .jam-turn-count {
+  flex: none;
+  font: 900 1.3125rem / 1.1 var(--op-font-display);
+  white-space: nowrap;
+}
+
+.op .jam-turn-line {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.op .jam-turn-count {
+  font-variant-numeric: tabular-nums;
+}
+
 /* ---- The chords ---- */
 
 .op :is(.jam-chords, .jam-build > ol, .jam-key) {
@@ -187,6 +223,11 @@
   grid-template-columns: repeat(12, minmax(0, 1fr));
   grid-auto-flow: row;
   gap: 5px;
+}
+
+/* The bridge of a blues. */
+.op .jam-chords[data-bars="8"] {
+  grid-template-columns: repeat(8, minmax(0, 1fr));
 }
 
 .op .jam-chords[data-many] .jam-chord {
@@ -299,9 +340,27 @@
   font: 900 1.3125rem / 1.1 var(--op-font-display);
 }
 
+.op .jam-key-place {
+  position: relative;
+  flex: 1 1 auto;
+}
+
+.op .jam-key-place[data-soon] > .jam-key {
+  visibility: hidden;
+}
+
+.op .jam-soon {
+  position: absolute;
+  top: 0;
+  left: 0;
+  margin: 0;
+  color: var(--op-go);
+  font: 700 1rem / 1.2 var(--op-font-text);
+  white-space: nowrap;
+}
+
 .op .jam-key {
   display: flex;
-  flex: 1 1 auto;
   flex-wrap: wrap;
   gap: 2px 12px;
   color: var(--op-faded);
@@ -410,8 +469,13 @@
 
   .op .jam-chord-numeral,
   .op .jam-build,
-  .op .jam-key {
+  .op .jam-key-place,
+  .op .jam-turn-line {
     display: none;
+  }
+
+  .op .jam-turn {
+    justify-content: space-between;
   }
 
   .op .jam-beats {
@@ -454,8 +518,11 @@
   }
 
   /* Three lines of four bars, as a blues is written. */
+  /* The bridge has two, and leaves the place of the third: what is under it does not move. */
   .op .jam-chords[data-many] {
+    grid-template-rows: repeat(3, auto);
     grid-template-columns: repeat(4, minmax(0, 1fr));
+    min-height: calc(3 * 3.25rem + 10px);
   }
 
   .op .jam-chords[data-many] .jam-chord {

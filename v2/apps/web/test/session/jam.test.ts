@@ -146,7 +146,7 @@ describe("the Jam page's band", () => {
     jam.commands.setStyle("shuffle");
     expect(jam.getState()).toMatchObject({ playing: "yes", style: "shuffle", title: "Blues shuffle in A major", tempo: 92, progression: "twelve-bar-blues", at: { round: 0, chord: 0, beat: 0 }, heading: "A minor pentatonic, box 1, frets 5 to 8" });
     expect(jam.getState().chords).toHaveLength(12);
-    expect(jam.getState().form.map((r) => r.name)).toEqual(["Groove", "Piano", "Full band", "Stops", "Full band"]);
+    expect(jam.getState().form.map((r) => r.name)).toEqual(["Groove", "Piano", "Full band", "Bridge", "Stops", "Full band"]);
     expect(made.map((b) => b.ended)).toEqual([true, false]);
     expect(made[1]!.bpm).toBe(92);
     // Four bars of one chord are one change, and where to land is shown in the last of them.
@@ -155,7 +155,7 @@ describe("the Jam page's band", () => {
     expect(made[1]!.played.some((p) => p.note.player === "boogie")).toBe(true);
     expect(jam.getState().neck?.goals.map((g) => g.label)).toContain("D");
     // After the last round it begins again.
-    jam.commands.toRound(4);
+    jam.commands.toRound(5);
     world.advance(((48 * 60) / 92) * 1000 + 400);
     expect(jam.getState().at.round).toBe(0);
     jam.commands.pause();
@@ -178,7 +178,7 @@ describe("the Jam page's band", () => {
     jam.commands.setStyle("rock");
     expect(jam.getState()).toMatchObject({ title: "Pop rock in E major", tempo: 112, progression: "four-chord-pop" });
     expect(jam.getState().styles.map((s) => s.label)).toEqual(["Ballad", "Pop rock", "Blues shuffle", "Funk"]);
-    jam.commands.toRound(9);
+    jam.commands.toRound(11);
     await jam.commands.start();
     world.advance(((16 * 60) / 112) * 1000 + 400);
     expect(jam.getState().at.round).toBe(1);
@@ -189,8 +189,8 @@ describe("the Jam page's band", () => {
     jam.commands.setKey(note("A"), true);
     jam.commands.setStyle("funk");
     expect(jam.getState()).toMatchObject({ title: "Funk in A minor", tempo: 98, progression: "dorian-vamp", heading: "A minor pentatonic, box 1, frets 5 to 8", next: { chord: 2, beats: 8 } });
-    expect(jam.getState().form).toHaveLength(10);
-    jam.commands.toRound(9);
+    expect(jam.getState().form).toHaveLength(12);
+    jam.commands.toRound(11);
     await jam.commands.start();
     world.advance(((16 * 60) / 98) * 1000 + 400);
     expect(made[0]!.played.some((p) => p.note.player === "clav")).toBe(true);
@@ -201,6 +201,114 @@ describe("the Jam page's band", () => {
     expect(jam.getState().heading).toBe("D7: D F# A, strings 1 to 3");
     jam.commands.setKey(note("A"), false);
     expect(jam.getState().chords.map((c) => c.name)).toEqual(["A", "G", "D", "D"]);
+  });
+
+  it("has a bridge with its own chords and scale, which the hand stays in the same place for", async () => {
+    const { jam, world } = await jamRig();
+    jam.commands.toRound(5);
+    expect(jam.getState()).toMatchObject({ soon: null, next: { chord: 1, name: "F" } });
+    jam.commands.toChord(3);
+    expect(jam.getState()).toMatchObject({ box: 1, soon: "D minor pentatonic", next: { chord: null, name: "Bb", beats: 4 } });
+    expect(jam.getState().neck?.goals.map((g) => g.label)).toContain("Bb");
+    await jam.commands.start();
+    world.advance(BAR * 1000 + 300);
+    expect(jam.getState()).toMatchObject({ at: { round: 6, chord: 0 }, title: "Ballad in A minor", heading: "D minor pentatonic, box 4, frets 5 to 8" });
+    expect(jam.getState().chords.map((c) => `${c.name} ${c.numeral}`)).toEqual(["Bb bVI", "F bIII", "Dm i", "C bVII"]);
+    // Another box chosen there is the nearest one back in the song.
+    jam.commands.setBox(5);
+    expect(jam.getState().heading).toBe("D minor pentatonic, box 5, frets 7 to 10");
+    jam.commands.toRound(7);
+    jam.commands.toChord(3);
+    expect(jam.getState()).toMatchObject({ box: 5, soon: "A minor pentatonic", next: { chord: null, name: "Am" } });
+    jam.commands.toRound(8);
+    expect(jam.getState()).toMatchObject({ box: 2, soon: null });
+  });
+
+  it("keeps its place where the rounds are not of the same length", async () => {
+    const { jam, world, bands: made } = await jamRig();
+    jam.commands.setKey(note("E"), false);
+    jam.commands.setProgression("three-chord");
+    jam.commands.toRound(5);
+    await jam.commands.start();
+    const began = world.now();
+    world.advance(3 * BAR * 1000 + 300);
+    expect(jam.getState()).toMatchObject({ at: { round: 6, chord: 0 }, heading: expect.stringContaining("E minor pentatonic") as string });
+    expect(jam.getState().chords.map((c) => c.name)).toEqual(["C", "G", "Em", "D"]);
+    world.advance(4 * BAR * 1000);
+    expect(jam.getState().at).toMatchObject({ round: 7, chord: 0 });
+    world.advance((4 + 3 + 3) * BAR * 1000);
+    expect(jam.getState().at).toMatchObject({ round: 1, chord: 0 });
+    // Three, four and four, three and three bars, and round again: each begins with its bass, or with the piano.
+    const firsts = [0, 3, 7, 11, 14, 17].map((bar) => began + bar * BAR);
+    for (const at of firsts) expect(made[0]!.played.some((p) => Math.abs(p.time - at) < 0.12 && p.note.player === "bass"), String(at)).toBe(true);
+    expect(new Set(made[0]!.played.map((p) => `${p.time.toFixed(4)} ${JSON.stringify(p.note)}`)).size).toBe(made[0]!.played.length);
+    jam.commands.setKey(note("A"), true);
+    expect(jam.getState().at.round).toBe(1);
+  });
+
+  it("trades solos: the guitar plays a turn and leaves the next one to the player, also with the other guitars off", async () => {
+    const { jam, world, bands: made, subjects, session } = await jamRig();
+    jam.commands.toRound(3);
+    jam.commands.setSolos(true);
+    expect(jam.getState()).toMatchObject({ solos: true, at: { round: 0, chord: 0, beat: 0 }, turn: { who: "band", beats: 16 } });
+    expect(jam.getState().form.map((r) => r.name)).toEqual(["Listen", "You", "Listen", "You", "Listen", "You", "Listen", "You"]);
+    jam.commands.setPart("guitars", false);
+    await jam.commands.start();
+    const began = world.now();
+    const places = jam.getState().neck!.solo;
+    const seen = new Set<number>();
+    for (let i = 0; i < 160; i++) {
+      world.advance((4 * BAR * 1000) / 160);
+      const { solo } = jam.now();
+      if (solo !== null && jam.getState().at.round === 0) seen.add(solo);
+    }
+    // Every place of the phrase had its turn to be shown.
+    expect([...seen].sort((a, b) => a - b)).toEqual(places.map((_, i) => i));
+    world.advance(400);
+    expect(jam.getState()).toMatchObject({ at: { round: 1 }, turn: { who: "you" }, neck: { solo: [] } });
+    expect(jam.now().solo).toBeNull();
+    world.advance(8 * BAR * 1000);
+    const lead = made[0]!.played.filter((p) => p.note.player === "lead").map((p) => Math.floor((p.time - began) / (4 * BAR) + 1e-3));
+    expect([...new Set(lead)]).toEqual([0, 2]);
+    // The bridge is a pair of its own, and after the last turn it begins again.
+    jam.commands.toRound(4);
+    expect(jam.getState()).toMatchObject({ turn: { who: "band" }, heading: "D minor pentatonic, box 4, frets 5 to 8" });
+    jam.commands.toRound(7);
+    world.advance(4 * BAR * 1000 + 300);
+    expect(jam.getState()).toMatchObject({ at: { round: 0 }, turn: { who: "band" } });
+    await session.flush();
+    expect((await jamRig({ subjects })).jam.getState().solos).toBe(true);
+    jam.commands.setSolos(false);
+    expect(jam.getState()).toMatchObject({ solos: false, turn: null, at: { round: 0 } });
+  });
+
+  it("trades fours in a blues, so that each has all twelve bars in two rounds", async () => {
+    const { jam } = await jamRig();
+    jam.commands.setKey(note("A"), false);
+    jam.commands.setStyle("shuffle");
+    jam.commands.setSolos(true);
+    const who = [0, 1, 2].map((round) => {
+      jam.commands.toRound(round);
+      return jam.getState().chords.map((_, bar) => {
+        jam.commands.toChord(bar);
+        return jam.getState().turn!.who[0];
+      }).join("");
+    });
+    expect(who).toEqual(["bbbbyyyybbbb", "yyyybbbbyyyy", "bbbbyyyy"]);
+    expect(jam.getState().chords.map((c) => c.name).join(" ")).toBe("D7 D7 A7 A7 D7 D7 B7 E7");
+    expect(jam.getState()).toMatchObject({ heading: "A minor pentatonic, box 1, frets 5 to 8", turn: { beats: 4 } });
+  });
+
+  it("shows its solo on the strings of a bass, and is heard as high as a guitar", async () => {
+    const { jam, world, bands: made, session } = await jamRig();
+    session.shell.commands.setTuning("bass-four-standard");
+    jam.commands.setSolos(true);
+    expect(jam.getState().neck!.solo.every((s) => s.string <= 4)).toBe(true);
+    await jam.commands.start();
+    world.advance(2 * BAR * 1000);
+    const heard = made[0]!.played.flatMap((p) => (p.note.player === "lead" ? [p.note.midi] : []));
+    expect(Math.min(...heard)).toBeGreaterThanOrEqual(45);
+    expect(Math.max(...heard)).toBeLessThanOrEqual(84);
   });
 
   it("takes what was kept before there were styles as a ballad", async () => {

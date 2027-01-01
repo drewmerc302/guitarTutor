@@ -9,13 +9,15 @@ import { CHORDS, SCALES, pc } from "@gt/theory";
 import type { BandNote } from "../audio/band";
 
 /** The rounds from the top: what each is called, and how full it is, of 100. */
-export const BALLAD: readonly { name: "Intro" | "Verse" | "Chorus" | "Break"; full: number }[] = [
+export const BALLAD: readonly { name: "Intro" | "Verse" | "Chorus" | "Bridge" | "Break"; full: number }[] = [
   { name: "Intro", full: 20 },
   { name: "Verse", full: 40 },
   { name: "Verse", full: 50 },
   { name: "Verse", full: 60 },
   { name: "Chorus", full: 90 },
   { name: "Chorus", full: 100 },
+  { name: "Bridge", full: 45 },
+  { name: "Bridge", full: 65 },
   { name: "Break", full: 30 },
   { name: "Chorus", full: 100 },
 ];
@@ -110,6 +112,8 @@ export function balladRound(chords: readonly ChordSymbol[], key: Key, round: num
   // The round before a change of part, and every chorus after the first, has more in it.
   const more = (name === "Verse" && BALLAD[round + 1]?.name === "Chorus") || (chorus && round !== BALLAD.findIndex((r) => r.name === "Chorus"));
   const verses = name === "Verse" ? round - BALLAD.findIndex((r) => r.name === "Verse") : -1;
+  const bridge = name === "Bridge";
+  const secondBridge = bridge && BALLAD[round - 1]?.name === "Bridge";
   const out: BandNote[] = [];
 
   voicings.forEach((v, bar) => {
@@ -142,6 +146,17 @@ export function balladRound(chords: readonly ChordSymbol[], key: Key, round: num
       bass(v.bass, 1.5, 0.9, 0.62);
       bass(v.bass, 2.5, walks ? 0.45 : 1.4, 0.74);
       if (walks) steps.forEach((m, i) => bass(m, 3 + i / 2, 0.48, 0.66 + 0.05 * i));
+    } else if (bridge) {
+      // The piano is high and lets each chord ring, over a bass that hardly moves.
+      keys(v.high, 0, secondBridge ? 1.9 : 3.7, 76);
+      if (secondBridge) keys(v.high, 2, 1.8, 70);
+      else key1(v.high[1] ?? 67, 2.5, 1.3, 58);
+      bass(v.bass, 0, secondBridge ? 2.4 : 3.8, 0.78);
+      if (secondBridge) {
+        bass(v.bass, 2.5, 0.45, 0.68);
+        steps.forEach((m, i) => bass(m, 3 + i / 2, 0.48, 0.64 + 0.05 * i));
+      }
+      pad();
     } else {
       keys(v.high, 0, 1.9, 88);
       keys(v.high, 2, 1.4, 78);
@@ -150,7 +165,7 @@ export function balladRound(chords: readonly ChordSymbol[], key: Key, round: num
     }
 
     // The picked guitar: from the second verse on, and with the piano in the break. The first chorus is the loud guitars' own.
-    if (verses > 0 || name === "Break" || (chorus && more)) {
+    if (verses > 0 || bridge || name === "Break" || (chorus && more)) {
       v.arp.forEach((midi, i) => void out.push({ player: "picked", at: start + i / 2, midi, beats: i === 0 ? 3 : 1.6, level: (i === 0 ? 0.62 : 0.5) * (chorus ? 0.8 : 1) }));
     }
     if (chorus) {
@@ -174,6 +189,14 @@ export function balladRound(chords: readonly ChordSymbol[], key: Key, round: num
         for (let i = 0; i < hits; i++) hit("snare", (i * 4) / hits, end ? 0.4 + 0.5 * (i / hits) : 0.2 + 0.16 * (i / hits + 0.4));
         for (let b = 0; b < 4; b++) hit("kick", b, 0.55 + 0.1 * b);
       }
+    } else if (bridge) {
+      // Half as fast: the snare is on the third beat alone.
+      if (bar === 0) hit("crash", 0, 0.5);
+      hit("kick", 0, 0.86);
+      if (secondBridge || odd) hit("kick", 2.5, 0.6);
+      hit("snare", 2, 0.84, 0.009);
+      for (let e = 0; e < (secondBridge && end ? 6 : 8); e++) if (secondBridge || e % 2 === 0) hit("ride", e / 2, e % 4 === 0 ? 0.62 : e % 2 === 0 ? 0.5 : 0.3);
+      if (secondBridge && end) for (const [b, piece, velocity] of [[3, "tom-high", 0.6], [3.25, "tom-high", 0.5], [3.5, "tom-low", 0.7], [3.75, "tom-low", 0.6]] as const) hit(piece, b, velocity);
     } else {
       const fill = end && more;
       const loud = chorus ? 1 : more ? 0.9 : 0.78;

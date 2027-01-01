@@ -286,9 +286,13 @@ test.describe("audio sink", { tag: "@slow" }, () => {
   for (const style of ["ballad", "rock", "shuffle", "funk"] as const) test(`jam: the full band in a ${style} is under full scale on both sides, every player is in it, and nobody plays when all are off`, async ({ page }) => {
     const r = await call(page, "jamReport", style);
     console.log(`jam, ${style}: ${JSON.stringify(r.all)}`);
-    for (const side of r.all) {
+    console.log(`jam, ${style}, with a solo: ${JSON.stringify(r.withSolo)}`);
+    for (const side of r.withSolo) expect(side.bent).toBeLessThan(0.002);
+    for (const side of [...r.all, ...r.withSolo]) {
       expect(side.finite).toBe(true);
       expect(side.peak).toBeLessThan(1);
+    }
+    for (const side of r.all) {
       // The limiter is for the odd peak: a band that leans on it sounds crushed.
       expect(side.bent).toBeLessThan(0.001);
       expect(side.rms).toBeGreaterThan(0.05);

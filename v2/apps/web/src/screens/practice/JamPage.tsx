@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { Button, ChoiceButton, Go, inertWhen, Rail, useDensity } from "../../design";
-import { LANDING_LINE, landingDash, useReducedMotion } from "../../neck";
+import { LANDING_LINE, landingDash, SOLO_RING, useReducedMotion } from "../../neck";
 import { FASTEST_JAM, SLOWEST_JAM, useCommands, useJam, useJamNow, type JamLand, type JamNames, type JamPart, type JamShow } from "../../session";
 import { Chip, RadioChips } from "../explore";
 import { JamNeck } from "./JamNeck";
@@ -23,6 +23,10 @@ const MANY = 6;
 const SHOWS: readonly { value: JamShow; label: string }[] = [
   { value: "scale", label: "Scale" },
   { value: "triads", label: "Triads" },
+];
+const PLAYS: readonly { value: "song" | "solos"; label: string }[] = [
+  { value: "song", label: "Whole song" },
+  { value: "solos", label: "Trade solos" },
 ];
 const LANDS: readonly { value: JamLand; label: string }[] = [
   { value: "root", label: "Root" },
@@ -71,9 +75,9 @@ function Page(): ReactNode {
   // Where the page is longer than the window, the chords and the neck come into view with the band.
   const sounds = playing === "yes";
   useEffect(() => {
-    const chords = main.current?.querySelector(".jam-chords");
+    const chords = main.current?.querySelector(".jam-turn") ?? main.current?.querySelector(".jam-chords");
     const neck = main.current?.querySelector(".jam-neck");
-    if (sounds && chords !== null && neck !== undefined && neck !== null && neck.getBoundingClientRect().bottom > window.innerHeight) chords?.scrollIntoView({ block: "start" });
+    if (sounds && neck !== undefined && neck !== null && neck.getBoundingClientRect().bottom > window.innerHeight) chords?.scrollIntoView({ block: "start" });
   }, [sounds]);
   useMovingLines(main);
   // The band stops on the way out.
@@ -89,6 +93,7 @@ function Page(): ReactNode {
         <div ref={main} className="explore-main jam">
           <Head open={open} onOpen={setOpen} />
           {open ? <Setup /> : null}
+          <Turn />
           <Chords />
           <Build />
           <Words />
@@ -212,6 +217,20 @@ function Tempo(): ReactNode {
   );
 }
 
+/** Whose turn it is where solos are traded, and how long until the other's. */
+function Turn(): ReactNode {
+  const turn = useJam((s) => s.turn);
+  if (turn === null) return null;
+  const yours = turn.who === "you";
+  return (
+    <p className="jam-turn" data-part="turn" data-who={turn.who}>
+      <strong>{yours ? "Your turn" : "Listen"}</strong>
+      <span className="jam-turn-line">{yours ? "Answer with a solo of your own." : "The ring on the neck is the note that sounds."}</span>
+      <span className="jam-turn-count" aria-hidden="true">{`${yours ? "Listen" : "Your turn"} in ${String(turn.beats)}`}</span>
+    </p>
+  );
+}
+
 /** One choice of a few, as chips under its name. */
 function OneOf<T extends string>({ name, options, value, onChange, children }: { readonly name: string; readonly options: readonly { value: T; label: string }[]; readonly value: T; onChange(value: T): void; readonly children?: ReactNode }): ReactNode {
   return (
@@ -290,10 +309,19 @@ function Setup(): ReactNode {
   const minor = useJam((s) => s.minor);
   const progressions = useJam((s) => s.progressions);
   const progression = useJam((s) => s.progression);
+  const solos = useJam((s) => s.solos);
   const { jam } = useCommands();
   return (
     <div className="jam-setup" id={SETUP} role="group" aria-label="The style, the key and the chords">
-      <OneOf name="Style" options={styles} value={style} onChange={jam.setStyle} />
+      <OneOf name="Style" options={styles} value={style} onChange={jam.setStyle}>
+        <RadioChips label="Song or solos" className="jam-chips">
+          {PLAYS.map(({ value, label }) => (
+            <Chip key={value} on={(value === "solos") === solos} onClick={() => jam.setSolos(value === "solos")}>
+              {label}
+            </Chip>
+          ))}
+        </RadioChips>
+      </OneOf>
       <div className="jam-choice">
         <p className="explore-legend" aria-hidden="true">
           Key
@@ -326,7 +354,7 @@ function Chords(): ReactNode {
   const next = useJam((s) => s.next.chord);
   const { jam } = useCommands();
   return (
-    <ol className="jam-chords" data-many={chords.length > MANY ? "" : undefined} aria-label="Chords" data-part="chords">
+    <ol className="jam-chords" data-many={chords.length > MANY ? "" : undefined} data-bars={chords.length} aria-label="Chords" data-part="chords">
       {chords.map(({ name, numeral, notes }, i) => {
         const where = i === at.chord ? "now" : i === next ? "next" : undefined;
         return (
@@ -379,17 +407,22 @@ function Build(): ReactNode {
 function Words(): ReactNode {
   const heading = useJam((s) => s.heading);
   const triads = useJam((s) => s.show === "triads");
-  const next = useJam((s) => s.chords[s.next.chord]?.name ?? "");
+  const next = useJam((s) => s.next.name);
+  const soon = useJam((s) => s.soon);
   const beats = useJam((s) => s.next.beats);
   return (
     <div className="jam-words">
       <h3>{heading}</h3>
-      <ul className="jam-key" aria-hidden="true">
-        <li data-is="root">root of now</li>
-        <li data-is="chord">in the chord</li>
-        {triads ? null : <li data-is="scale">in the scale</li>}
-        <li data-is="next">next: land here as the line closes</li>
-      </ul>
+      <div className="jam-key-place" data-soon={soon === null ? undefined : ""}>
+        <ul className="jam-key" aria-hidden="true">
+          <li data-is="root">root of now</li>
+          <li data-is="chord">in the chord</li>
+          {triads ? null : <li data-is="scale">in the scale</li>}
+          <li data-is="next">next: land here as the line closes</li>
+        </ul>
+        {/* Over the key, so that nothing moves: the next round has another scale. */}
+        {soon === null ? null : <p className="jam-soon" data-part="soon">{`Next: ${soon}`}</p>}
+      </div>
       <p className="jam-count" aria-hidden="true">{`${next} in ${String(beats)}`}</p>
     </div>
   );
@@ -402,12 +435,13 @@ function useMovingLines(main: RefObject<HTMLDivElement | null>): void {
   const going = useJam((s) => s.playing === "yes");
   const beats = useJam((s) => s.chords.length * BEATS.length);
   const draw = useCallback((): void => {
-    const { round, left } = now();
+    const { round, left, solo } = now();
     // With less motion it goes on beat by beat.
     const [done, togo] = still ? [Math.floor(round + 1e-6), Math.ceil(left - 1e-6)] : [round, left];
     const dash = landingDash(((CLOSES_OVER - togo) / CLOSES_OVER) * 100);
     main.current?.querySelectorAll(`[data-part="${LANDING_LINE}"]`).forEach((line) => line.setAttribute("stroke-dasharray", dash));
-    main.current?.querySelector<HTMLElement>('[data-part="round-line"]')?.style.setProperty("width", `${String((100 * done) / beats)}%`);
+    main.current?.querySelector<HTMLElement>('[data-part="round-line"]')?.style.setProperty("width", `${String(Math.min(100, (100 * done) / beats))}%`);
+    main.current?.querySelectorAll(`[data-part="${SOLO_RING}"]`).forEach((ring, i) => ring.setAttribute("visibility", i === solo ? "visible" : "hidden"));
   }, [now, still, beats, main]);
   useEffect(() => {
     if (!going) return undefined;

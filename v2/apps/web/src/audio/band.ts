@@ -43,10 +43,13 @@ export type BandNote =
   | (Played & { readonly player: "scratch"; readonly midis: readonly number[]; readonly beats: number; readonly level: number; readonly up: boolean; readonly how: "plain" | "slid" | "dead" })
   /** One string with the heel of the hand on it. */
   | (Held & { readonly player: "line"; readonly level: number })
+  /** The guitar that plays the solos; `slid` comes up from two frets below. */
+  | (Held & { readonly player: "lead"; readonly level: number; readonly slid?: boolean })
   /** Keys of the clavinet; `open` is how far its filter opens, 1 all the way. */
   | (Played & { readonly player: "clav"; readonly midis: readonly number[]; readonly beats: number; readonly level: number; readonly open: number });
 
-const PART_OF: Readonly<Record<BandNote["player"], BandPart>> = { drums: "drums", bass: "bass", keys: "keys", pad: "keys", organ: "keys", picked: "guitars", crunch: "guitars", boogie: "guitars", chop: "guitars", scratch: "guitars", line: "guitars", clav: "keys", jangle: "guitars" };
+/** The part each player is turned off with; a solo is asked for by itself, so it is there whoever else is. */
+const PART_OF: Readonly<Record<BandNote["player"], BandPart | null>> = { lead: null, drums: "drums", bass: "bass", keys: "keys", pad: "keys", organ: "keys", picked: "guitars", crunch: "guitars", boogie: "guitars", chop: "guitars", scratch: "guitars", line: "guitars", clav: "keys", jangle: "guitars" };
 
 export type BandParts = Readonly<Record<BandPart, boolean>>;
 
@@ -72,6 +75,10 @@ const DRAWBARS = [0, 0.8, 1, 0.72, 0.32, 0, 0.1, 0, 0.07] as const;
 const TURNS = [0.8, 6.4] as const;
 
 const KIT_LEVELS: Readonly<Record<KitPiece, number>> = { kick: 1, snare: 1, "hat-closed": 0.5, "hat-open": 0.42, ride: 0.5, crash: 0.62, "tom-high": 0.95, "tom-low": 1 };
+
+/** How long the lead guitar slides, and from what length on it lets a note shake, seconds. */
+const SLIDE_SECONDS = 0.07;
+const SHAKES_FROM = 0.6;
 
 /** Where the phaser of the scratch guitar takes something away, in the middle of its way up and down, Hz. */
 const PHASES = [700, 1100, 1700, 2600] as const;
@@ -314,6 +321,18 @@ export function createBand(ctx: BaseAudioContext, set: SampleSet, piano: readonl
     end.connect(gain(0.14, stage.room));
     return into("keys", chain(eq("highpass", 120), shape((x) => (Math.tanh(2.4 * x + 0.12) - Math.tanh(0.12)) / 1.5), eq("peaking", 900, 0.8, 2), eq("lowpass", 5600), end));
   });
+  // The guitar that plays the solos: one amp in the middle, driven until it sings, with an echo on both sides.
+  const leadAmp = once(() => {
+    const end = gain(0.19, stage.master);
+    end.connect(gain(0.3, stage.room));
+    const cabinet = chain(eq("highpass", 140), eq("peaking", 420, 0.9, -3), eq("peaking", 1500, 0.8, 3), eq("lowpass", 4300, 0.8), end);
+    for (const [seconds, side] of [[0.31, -0.6], [0.42, 0.6]] as const) {
+      const again = ctx.createDelay(1);
+      again.delayTime.value = seconds;
+      chain(cabinet, again, eq("lowpass", 2400), gain(0.16), pan(side, end));
+    }
+    return chain(eq("highpass", 160), eq("peaking", 850, 0.7, 5), shape((x) => Math.tanh(4.2 * x + 0.2) - Math.tanh(0.2)), eq("lowpass", 5200), shape((x) => Math.tanh(1.8 * x)), cabinet);
+  });
   const clavs = new Map<number, AudioBuffer>();
   const clavOf = (midi: number): AudioBuffer => {
     let buffer = clavs.get(midi);
@@ -363,7 +382,7 @@ export function createBand(ctx: BaseAudioContext, set: SampleSet, piano: readonl
     if (wanted === "hat-open") openHat = { level, at: t };
   }
 
-  function plucked(key: string, samples: readonly PitchedSample[], midi: number, at: number, seconds: number, loudness: number, to: AudioNode, { soft = false, cents = 0, release = 0.06, darkens }: { soft?: boolean; cents?: number; release?: number; /** From and to so many Hz, with a time constant: a string that is damped loses its top first. */ darkens?: readonly [number, number, number] } = {}): void {
+  function plucked(key: string, samples: readonly PitchedSample[], midi: number, at: number, seconds: number, loudness: number, to: AudioNode, { soft = false, cents = 0, release = 0.06, bends, darkens }: { soft?: boolean; cents?: number; release?: number; /** What else is done to the speed the string is played back at, 1 being in tune. */ bends?: (speed: AudioParam, inTune: number, at: number) => void; /** From and to so many Hz, with a time constant: a string that is damped loses its top first. */ darkens?: readonly [number, number, number] } = {}): void {
     const { sampleMidi, shift } = nearestSampleMidi(midi, samples.map((s) => s.midi));
     const sample = samples.find((s) => s.midi === sampleMidi);
     if (sample === undefined) return;
@@ -381,6 +400,7 @@ export function createBand(ctx: BaseAudioContext, set: SampleSet, piano: readonl
         top.disconnect();
       };
     }
+    bends?.(source.playbackRate, source.playbackRate.value, t);
     level.gain.setValueAtTime(0, t);
     level.gain.linearRampToValueAtTime(loudness, t + 0.002);
     level.gain.setValueAtTime(loudness, t + Math.max(0.01, seconds));
@@ -468,6 +488,31 @@ export function createBand(ctx: BaseAudioContext, set: SampleSet, piano: readonl
     });
   }
 
+  function lead({ midi, beats, level, slid = false }: Extract<BandNote, { player: "lead" }>, at: number): void {
+    const seconds = beats * beat;
+    plucked("lead", set.guitar, midi, at + AHEAD + 0.005 * loose(), seconds, level * (1 + 0.06 * loose()), leadAmp(), {
+      cents: 2 * loose(),
+      release: 0.05,
+      bends(speed, inTune, t) {
+        if (slid) {
+          speed.setValueAtTime(inTune * 2 ** (-2 / 12), t);
+          speed.linearRampToValueAtTime(inTune, t + SLIDE_SECONDS);
+        }
+        if (seconds < SHAKES_FROM) return;
+        // A note that is held begins to shake after a while, as far as a finger moves the string.
+        const shake = ctx.createOscillator();
+        shake.frequency.value = 5.4;
+        const width = gain(0);
+        width.gain.setValueAtTime(0, t + 0.22);
+        width.gain.linearRampToValueAtTime(inTune * 0.011, t + 0.55);
+        shake.connect(width).connect(speed);
+        shake.onended = () => width.disconnect();
+        shake.start(t);
+        shake.stop(t + seconds + 0.06);
+      },
+    });
+  }
+
   function clav({ midis, beats, level, open }: Extract<BandNote, { player: "clav" }>, at: number): void {
     const t = Math.max(0, at + AHEAD + 0.004 * loose());
     const end = t + Math.min(CLAV_SECONDS - 0.1, beats * beat);
@@ -519,7 +564,8 @@ export function createBand(ctx: BaseAudioContext, set: SampleSet, piano: readonl
       if (ended) return;
       for (const note of notes) {
         // A part that is off takes no work: turned on again, it comes in with its next note.
-        if (!on[PART_OF[note.player]]) continue;
+        const part = PART_OF[note.player];
+        if (part !== null && !on[part]) continue;
         const at = origin + note.at * beat;
         switch (note.player) {
           case "drums":
@@ -533,6 +579,9 @@ export function createBand(ctx: BaseAudioContext, set: SampleSet, piano: readonl
             break;
           case "line":
             plucked("line", set.guitar, note.midi, at + AHEAD + 0.004 * loose(), note.beats * beat, note.level * (1 + 0.1 * loose()), lineAmp(), { release: 0.03, cents: loose(), darkens: [4200, 1100, 0.045] });
+            break;
+          case "lead":
+            lead(note, at);
             break;
           case "clav":
             clav(note, at);

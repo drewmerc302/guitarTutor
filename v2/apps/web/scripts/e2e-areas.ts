@@ -82,7 +82,7 @@ const AREAS: readonly Area[] = [
   { paths: session("play.ts", "trackChoice.ts"), specs: [...PLAY, "session"] },
   { paths: session("picture.ts", "piece.ts"), specs: [...PLAY, "practice", "session"] },
   { paths: session("practice.ts", "drill.ts", "metronome.ts"), specs: ["practice", "session", "hub"] },
-  { paths: session("jam.ts", "jamSong.ts", "jamBallad.ts", "jamRock.ts", "jamShuffle.ts", "jamFunk.ts"), specs: ["jam", "session"] },
+  { paths: session("jam.ts", "jamSong.ts", "jamBallad.ts", "jamRock.ts", "jamSolo.ts", "jamShuffle.ts", "jamFunk.ts"), specs: ["jam", "session"] },
   { paths: session("library.ts"), specs: [...LIBRARY, "start", "session"] },
   { paths: session("progression.ts", "make.ts"), specs: ["library", "practice", "session"] },
   { paths: session("shell.ts", "responsive.ts", "keymap.ts"), specs: ["shell", "app", "session"], sizes: ["fit-shell"] },

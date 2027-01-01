@@ -112,7 +112,7 @@ export const useTuner = facadeHook((s) => s.tuner);
 export const useJam = facadeHook((s) => s.jam);
 
 /** Where the band is at this moment, to be asked with every frame: it renders nothing. */
-export const useJamNow = (): (() => { round: number; left: number }) => useSession().jam.now;
+export const useJamNow = (): (() => { round: number; left: number; solo: number | null }) => useSession().jam.now;
 
 /** A slice of the moving picture of Play: read it in the one component that draws it, never in a whole screen. */
 export function usePlayFrame<T>(selector: (frame: PlayFrame | null) => T, isEqual: Equal<T> = Object.is): T {

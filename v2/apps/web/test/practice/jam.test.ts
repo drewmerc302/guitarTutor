@@ -29,7 +29,7 @@ describe("the Jam page", () => {
   it("has each choice as one group with one of them checked", async () => {
     const page = draw(JamPage, (await sessionRig()).session);
     const groups = all(page, (t) => t.attrs["role"] === "radiogroup");
-    expect(groups.map((g) => g.attrs["aria-label"]).sort()).toEqual(["Chords", "Key", "Land on the next chord&#x27;s", "Minor or major", "Names", "Show", "Style", "Where on the neck"]);
+    expect(groups.map((g) => g.attrs["aria-label"]).sort()).toEqual(["Chords", "Key", "Land on the next chord&#x27;s", "Minor or major", "Names", "Show", "Song or solos", "Style", "Where on the neck"]);
     for (const g of groups) expect(all(g, (t) => t.attrs["aria-checked"] === "true"), g.attrs["aria-label"]).toHaveLength(1);
   });
 
@@ -41,6 +41,23 @@ describe("the Jam page", () => {
     const chords = all(part(page, "chords")[0]!, (t) => t.name === "button");
     expect(chords).toHaveLength(12);
     expect(chords.map((c) => c.attrs["data-at"]).slice(0, 6)).toEqual(["now", undefined, undefined, undefined, "next", undefined]);
+  });
+
+  it("says whose turn it is where solos are traded, and nothing of turns in a whole song", async () => {
+    const { session } = await sessionRig();
+    expect(part(draw(JamPage, session), "turn")).toHaveLength(0);
+    session.jam.commands.setSolos(true);
+    expect(words(part(draw(JamPage, session), "turn")[0]!)).toBe("ListenThe ring on the neck is the note that sounds.Your turn in 16");
+    session.jam.commands.toRound(1);
+    expect(words(part(draw(JamPage, session), "turn")[0]!)).toBe("Your turnAnswer with a solo of your own.Listen in 16");
+  });
+
+  it("names the scale of a bridge before it comes", async () => {
+    const { session } = await sessionRig();
+    session.jam.commands.toRound(5);
+    expect(part(draw(JamPage, session), "soon")).toHaveLength(0);
+    session.jam.commands.toChord(2);
+    expect(words(part(draw(JamPage, session), "soon")[0]!)).toBe("Next: D minor pentatonic");
   });
 
   it("says why there is no sound, and where a tuning has no boxes keeps the chords", async () => {

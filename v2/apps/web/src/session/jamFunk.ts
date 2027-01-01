@@ -10,13 +10,15 @@ import type { BandNote } from "../audio/band";
 import { BEATS_TO_A_BAR, closeTo, mod12 } from "./jamBallad";
 
 /** The rounds from the top: what each is called, and how full it is, of 100. */
-export const FUNK: readonly { name: "Groove" | "Guitar" | "Keys" | "Full band" | "Break" | "Rise"; full: number }[] = [
+export const FUNK: readonly { name: "Groove" | "Guitar" | "Keys" | "Full band" | "Bridge" | "Break" | "Rise"; full: number }[] = [
   { name: "Groove", full: 35 },
   { name: "Guitar", full: 45 },
   { name: "Guitar", full: 55 },
   { name: "Keys", full: 70 },
   { name: "Full band", full: 90 },
   { name: "Full band", full: 90 },
+  { name: "Bridge", full: 75 },
+  { name: "Bridge", full: 85 },
   { name: "Break", full: 20 },
   { name: "Rise", full: 60 },
   { name: "Full band", full: 100 },
@@ -117,8 +119,9 @@ export function funkRound(chords: readonly ChordSymbol[], key: Key, round: numbe
   const full = name === "Full band";
   const down = name === "Break";
   const rises = name === "Rise";
-  const organ = full && round > FUNK.findIndex((r) => r.name === "Break");
-  const line = full || name === "Keys" || (name === "Guitar" && before > 0);
+  const bridge = name === "Bridge";
+  const organ = bridge || (full && round > FUNK.findIndex((r) => r.name === "Break"));
+  const line = full || bridge || name === "Keys" || (name === "Guitar" && before > 0);
   const lineFrom = over(52, pc(key.tonic));
   const out: BandNote[] = [];
 
@@ -131,7 +134,7 @@ export function funkRound(chords: readonly ChordSymbol[], key: Key, round: numbe
 
     // The drums: sixteenths on the hat, the snare on two and four, and soft snares in between.
     const hit = (piece: Piece, s: number, velocity: number, late = 0): void => void out.push({ player: "drums", at: at(s), piece, velocity: velocity * 0.93, late });
-    const fill = !end || down ? "none" : rises || name === "Keys" || (full && before % 2 === 1) ? "big" : "small";
+    const fill = !end || down ? "none" : rises || name === "Keys" || ((full || bridge) && before % 2 === 1) ? "big" : "small";
     const until = fill === "big" ? 8 : fill === "small" ? 13 : SIXTEENTHS;
     const loud = down ? 0.7 : rises ? 0.72 + 0.07 * bar : full ? 1 : 0.88;
     const opens = down ? [] : second ? [14] : full ? [6, 14] : [];
@@ -148,7 +151,7 @@ export function funkRound(chords: readonly ChordSymbol[], key: Key, round: numbe
     }
     if (fill !== "none") for (const [s, piece, velocity] of fill === "big" ? BIG_FILL : SMALL_FILL) hit(piece, s, velocity);
     if (fill === "big") for (const s of [8, 12]) hit("kick", s, 0.75);
-    if (bar === 0 && (full || name === "Groove" || name === "Keys")) hit("crash", 0, full ? 0.85 : 0.45);
+    if (bar === 0 && (full || bridge || name === "Groove" || name === "Keys")) hit("crash", 0, full || bridge ? 0.85 : 0.45);
 
     // The bass: on the one with the kick, then up to the seventh and the octave. The rest is space and dead notes.
     const bass = (s: number, midi: number, sixteenths: number, level: number): void => void out.push({ player: "bass", at: at(s), midi, beats: sixteenths / 4, level: level * DIGS_IN });
@@ -213,7 +216,7 @@ export function funkRound(chords: readonly ChordSymbol[], key: Key, round: numbe
       notes.forEach((midi, i) => void out.push({ player: "keys", at: at(s), midi, beats: sixteenths / 4, velocity: velocity + (i === notes.length - 1 ? 7 : 0), late: i * 0.006, level: KEYS_LEVEL }));
     if (down) keys(0, second ? v.keysHigh : v.keys, 14, 66);
     else if (rises) for (const s of [3, 7, 11]) keys(s, v.keys, 1, 70 + 5 * bar);
-    else if (full || name === "Keys") {
+    else if (full || bridge || name === "Keys") {
       if (second) {
         keys(0, v.keys, 1, 84);
         keys(6, full ? v.keysHigh : v.keys, 1, 80);
@@ -221,7 +224,8 @@ export function funkRound(chords: readonly ChordSymbol[], key: Key, round: numbe
       } else keys(3, v.keys, full ? 4 : 9, 78);
     }
 
-    if (full || rises) {
+    // In the bridge the clavinet waits for the second time.
+    if (full || rises || (bridge && before > 0)) {
       const level = rises ? 0.55 + 0.08 * bar : 0.85;
       const steps = { low: 0, high: 12, fifth: 7, seventh: v.seventh, dead: 0 };
       for (const [s, what, sixteenths] of CLAV[second ? 1 : 0]) {

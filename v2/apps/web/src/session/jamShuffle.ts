@@ -10,10 +10,11 @@ import type { BandNote } from "../audio/band";
 import { BEATS_TO_A_BAR, closeTo, mod12 } from "./jamBallad";
 
 /** The rounds from the top: what each is called, and how full it is, of 100. */
-export const SHUFFLE: readonly { name: "Groove" | "Piano" | "Full band" | "Stops"; full: number }[] = [
+export const SHUFFLE: readonly { name: "Groove" | "Piano" | "Full band" | "Bridge" | "Stops"; full: number }[] = [
   { name: "Groove", full: 45 },
   { name: "Piano", full: 60 },
   { name: "Full band", full: 100 },
+  { name: "Bridge", full: 75 },
   { name: "Stops", full: 35 },
   { name: "Full band", full: 100 },
 ];
@@ -99,6 +100,8 @@ export function shuffleRound(chords: readonly ChordSymbol[], key: Key, round: nu
   const inMinor = SCALES[key.mode].intervals.includes(3);
   const voicings = chords.map((c) => shuffleVoicing(c, key));
   const full = name === "Full band";
+  /** Eight bars with no shuffle on the ride: the organ and the short chords carry it. */
+  const bridge = name === "Bridge";
   /** The last round before it begins again has the organ high from the start, and the piano in other places. */
   const last = full && round === SHUFFLE.length - 1;
   const out: BandNote[] = [];
@@ -143,7 +146,7 @@ export function shuffleRound(chords: readonly ChordSymbol[], key: Key, round: nu
 
     // The drums: the hats or the ride keep the pairs, and soft snares lie between the beats.
     const short = !end && (bar === 7 ? name !== "Stops" : bar === 3 && full);
-    const loud = low ? 0.62 : rising ? 0.8 + 0.06 * (bar - 8) : full ? 1 : 0.84;
+    const loud = low ? 0.62 : rising ? 0.8 + 0.06 * (bar - 8) : full ? 1 : bridge ? 0.92 : 0.84;
     for (let b = 0; b < (end ? 2 : short ? 3 : 4); b++) {
       const back = b % 2 === 1;
       if (full) {
@@ -168,7 +171,7 @@ export function shuffleRound(chords: readonly ChordSymbol[], key: Key, round: nu
       hit("snare", 3 + THIRD, 0.45 * loud);
       hit("snare", 3 + 2 * THIRD, 0.75 * loud);
     } else if (inLine === 1) hit("kick", 2 + SECOND, 0.7 * loud);
-    if (bar === 0) hit("crash", 0, full ? 0.9 : 0.5);
+    if (bar === 0) hit("crash", 0, full ? 0.9 : bridge ? 0.75 : 0.5);
     if (rising && bar === 8) hit("crash", 0, 0.45);
 
     bassLine(v, root, inMinor, { simple: name === "Groove" || low, second }).forEach((midi, b) => {
@@ -189,14 +192,14 @@ export function shuffleRound(chords: readonly ChordSymbol[], key: Key, round: nu
     if (name !== "Groove") {
       for (const [at, beats] of ANSWERS[(bar + (last ? 2 : full ? 1 : 0)) % ANSWERS.length] ?? []) keys(full && inLine === 3 ? v.keysHigh : v.keys, at, beats, (low ? 62 : 76) + (at % 1 === 0 ? 0 : 6));
     }
-    if (full || rising) {
+    if (full || rising || bridge) {
       for (const b of [1, 3]) chop(b, 0.22, 0.36);
       if (bar % 2 === 1) chop(2 + SECOND, 0.16, 0.24, true);
     }
     // The organ is held, and swells at full speed into the next line.
-    if (full || name === "Stops") {
+    if (full || bridge || name === "Stops") {
       const swells = inLine === 3;
-      organ(full && (last || bar >= 4) ? v.organHigh : v.organ, 3.9, low ? 0.42 : 0.5, (low ? 0.42 : 0.55) * (swells ? 1.45 : 1), swells ? true : inLine === 1 ? false : undefined);
+      organ(full && (last || bar >= 4) ? v.organHigh : bridge && bar >= 4 ? v.organHigh : v.organ, 3.9, low ? 0.42 : 0.5, (low ? 0.42 : 0.55) * (swells ? 1.45 : 1), swells ? true : inLine === 1 ? false : undefined);
     }
   });
   return out.sort((a, b) => a.at - b.at);
