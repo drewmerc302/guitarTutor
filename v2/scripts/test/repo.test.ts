@@ -3,6 +3,7 @@ import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { dirname, join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+import { docsOnly } from "../docs-only";
 
 const repo = fileURLToPath(new URL("../../../", import.meta.url));
 const read = (path: string): string => readFileSync(join(repo, path), "utf8");
@@ -55,6 +56,18 @@ export function deadScripts(text: string, scripts: ReadonlySet<string>): string[
     .map((m) => m[1] ?? "")
     .filter((s) => !OWN.has(s) && !scripts.has(s));
 }
+
+describe("a push of docs alone", () => {
+  it("is the README and docs/, and nothing that another test reads", () => {
+    expect(docsOnly(["README.md", "docs/TODO.md", "docs/screenshots/v2/hub.png"])).toBe(true);
+    for (const other of ["v2/packages/lens/api/lens.api.md", "v2/apps/web/public/samples/LICENSES.md", "v2/fixtures/tap/derivation.md", "v2/package.json", "docs/build.ts"]) {
+      expect(docsOnly(["README.md", other]), other).toBe(false);
+    }
+    // No change at all is no change of docs: the whole check runs.
+    expect(docsOnly([])).toBe(false);
+    expect(docsOnly([""])).toBe(false);
+  });
+});
 
 describe("the docs say what is so", () => {
   const docs = tracked.filter((f) => f.endsWith(".md") && !f.startsWith("experiments/") && !f.endsWith(".api.md"));

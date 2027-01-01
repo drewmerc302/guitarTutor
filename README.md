@@ -262,7 +262,7 @@ pnpm push:check                                        # what a push needs, in a
 pnpm push:check --full                                 # the other browser tests, after the push
 ```
 
-`pnpm push:check` tests the last commit in a second checkout (`<this folder>-tests`, made on the first run), so work goes on meanwhile: `pnpm verify`, then the browser tests for what changed since `origin/master`. With `--full` it runs the browser tests that have not passed on that commit yet. `pnpm e2e:changed` picks those same tests while building, and `pnpm e2e:all` runs all of them here. The browser tests start their own server on port 5180 (`GT_E2E_PORT` changes it), and heavy runs on one machine wait for each other.
+`pnpm push:check` tests the last commit in a second checkout (`<this folder>-tests`, made on the first run), so work goes on meanwhile: `pnpm verify`, then the browser tests for what changed since `origin/master`. Where only this README or `docs/` changed, it runs just the test that reads them. With `--full` it runs the browser tests that have not passed on that commit yet. `pnpm e2e:changed` picks those same tests while building, and `pnpm e2e:all` runs all of them here. The browser tests start their own server on port 5180 (`GT_E2E_PORT` changes it), and heavy runs on one machine wait for each other.
 
 ### The command line
 
