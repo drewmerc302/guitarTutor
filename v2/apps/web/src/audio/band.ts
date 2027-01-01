@@ -1,6 +1,6 @@
 /**
  * The band of the Jam page: a player for each part, on the stage they share (stage.ts). What they play is given to it
- * as notes in beats (session/jamBallad.ts, jamShuffle.ts and jamFunk.ts write them); how it sounds is made here: the amps, the
+ * as notes in beats (session/jamBallad.ts, jamRock.ts, jamShuffle.ts and jamFunk.ts write them); how it sounds is made here: the amps, the
  * electric piano with its sway from side to side, the organ and its turning speaker, the clavinet, and hands that are never quite the
  * same twice.
  */
@@ -28,8 +28,10 @@ export type BandNote =
   | (Played & { readonly player: "drums"; readonly piece: KitPiece; /** 0 to 1. */ readonly velocity: number; /** Seconds behind the beat. */ readonly late?: number })
   | (Held & { readonly player: "bass" | "picked"; /** 1 is a firm stroke; over it the amp is driven more. */ readonly level: number; /** On the bass: a string that is hardly held down, a knock with no note in it. */ readonly dead?: boolean })
   | (Held & { readonly player: "keys"; /** 1 to 127. */ readonly velocity: number; /** Seconds after the first note of its chord. */ readonly late?: number; /** Of how loud it is otherwise, where it stands further back. */ readonly level?: number })
-  /** A chord through the loud amps, played twice, once on each side. */
-  | (Played & { readonly player: "crunch"; readonly midis: readonly number[]; readonly beats: number; readonly level: number })
+  /** A chord through the loud amps, played twice, once on each side; `muted` with the heel of the hand on the strings. */
+  | (Played & { readonly player: "crunch"; readonly midis: readonly number[]; readonly beats: number; readonly level: number; readonly muted?: boolean })
+  /** A strum on the jangly guitar; `up` is from the thin strings to the thick ones. */
+  | (Played & { readonly player: "jangle"; readonly midis: readonly number[]; readonly beats: number; readonly level: number; readonly up: boolean })
   | (Held & { readonly player: "pad" })
   /** Two or three strings through an amp that is about to break up; `muted` with the heel of the hand on them. */
   | (Played & { readonly player: "boogie"; readonly midis: readonly number[]; readonly beats: number; readonly level: number; readonly muted: boolean })
@@ -44,7 +46,7 @@ export type BandNote =
   /** Keys of the clavinet; `open` is how far its filter opens, 1 all the way. */
   | (Played & { readonly player: "clav"; readonly midis: readonly number[]; readonly beats: number; readonly level: number; readonly open: number });
 
-const PART_OF: Readonly<Record<BandNote["player"], BandPart>> = { drums: "drums", bass: "bass", keys: "keys", pad: "keys", organ: "keys", picked: "guitars", crunch: "guitars", boogie: "guitars", chop: "guitars", scratch: "guitars", line: "guitars", clav: "keys" };
+const PART_OF: Readonly<Record<BandNote["player"], BandPart>> = { drums: "drums", bass: "bass", keys: "keys", pad: "keys", organ: "keys", picked: "guitars", crunch: "guitars", boogie: "guitars", chop: "guitars", scratch: "guitars", line: "guitars", clav: "keys", jangle: "guitars" };
 
 export type BandParts = Readonly<Record<BandPart, boolean>>;
 
@@ -263,6 +265,23 @@ export function createBand(ctx: BaseAudioContext, set: SampleSet, piano: readonl
     };
   });
 
+  // The jangly guitar: a clean, bright amp on one side, and on the other a copy that is never in tune for long.
+  const jangleAmp = once(() => {
+    const end = gain(0.62, stage.master);
+    end.connect(gain(0.3, stage.room));
+    const cabinet = eq("lowpass", 7200);
+    cabinet.connect(pan(-0.65, end));
+    const late = ctx.createDelay(0.05);
+    late.delayTime.value = 0.013;
+    const bends = ctx.createOscillator();
+    bends.frequency.value = 0.7;
+    bends.connect(gain(0.0016)).connect(late.delayTime);
+    bends.start();
+    running.push(bends);
+    chain(cabinet, late, pan(0.65, end));
+    return into("guitars", chain(eq("highpass", 240), shape((x) => Math.tanh(1.9 * x) / 1.5), eq("peaking", 450, 0.8, -3), eq("peaking", 3200, 0.8, 4), cabinet));
+  });
+
   // The scratch guitar: a clean, bright amp on the right, through a slow phaser.
   const scratchAmp = once(() => {
     const end = gain(1.05, pan(0.5, stage.master));
@@ -404,10 +423,10 @@ export function createBand(ctx: BaseAudioContext, set: SampleSet, piano: readonl
     }
   }
 
-  function crunch({ midis, beats, level }: Extract<BandNote, { player: "crunch" }>, at: number): void {
+  function crunch({ midis, beats, level, muted = false }: Extract<BandNote, { player: "crunch" }>, at: number): void {
     amps.forEach(({ input, cents }, side) => {
       const t = at + AHEAD + side * 0.007 + 0.006 * loose();
-      midis.forEach((midi, i) => plucked(`crunch ${String(side)}`, set.guitar, midi, t + i * 0.009, beats * beat, level * (i === 0 ? 1 : 0.85), input, { cents: cents + loose(), release: 0.05 }));
+      midis.forEach((midi, i) => plucked(`crunch ${String(side)}`, set.guitar, midi, t + i * 0.009, beats * beat, level * (i === 0 ? 1 : 0.85), input, { cents: cents + loose(), ...(muted ? { release: 0.035, darkens: [2400, 520, 0.045] } : { release: 0.05 }) }));
     });
   }
 
@@ -421,6 +440,12 @@ export function createBand(ctx: BaseAudioContext, set: SampleSet, piano: readonl
     const t = at + AHEAD + 0.004 * loose();
     const loudness = level * (1 + 0.08 * loose());
     midis.forEach((midi, i) => plucked("chop", set.guitar, midi, t + (up ? midis.length - 1 - i : i) * 0.007, beats * beat, loudness, chopAmp(), { soft: level < 0.3, release: 0.05 }));
+  }
+
+  function jangle({ midis, beats, level, up }: Extract<BandNote, { player: "jangle" }>, at: number): void {
+    const t = at + AHEAD + 0.005 * loose();
+    const loudness = level * (1 + 0.1 * loose());
+    midis.forEach((midi, i) => plucked("jangle", set.guitar, midi, t + (up ? midis.length - 1 - i : i) * 0.008, beats * beat, loudness * (up && i === 0 ? 0.45 : 1), jangleAmp(), { soft: level < 0.3, release: 0.06, cents: loose() }));
   }
 
   function scratch({ midis, beats, level, up, how }: Extract<BandNote, { player: "scratch" }>, at: number): void {
@@ -499,6 +524,9 @@ export function createBand(ctx: BaseAudioContext, set: SampleSet, piano: readonl
         switch (note.player) {
           case "drums":
             drum(note, at);
+            break;
+          case "jangle":
+            jangle(note, at);
             break;
           case "scratch":
             scratch(note, at);

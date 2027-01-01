@@ -54,6 +54,7 @@ import {
 import { LIMITER_KNEE } from "../../src/audio/sink";
 import { BALLAD, BEATS_TO_A_BAR, balladRound } from "../../src/session/jamBallad";
 import { FUNK, funkRound } from "../../src/session/jamFunk";
+import { ROCK, rockRound } from "../../src/session/jamRock";
 import { SHUFFLE, shuffleRound } from "../../src/session/jamShuffle";
 import type { JamStyle } from "../../src/session/types";
 
@@ -1428,9 +1429,10 @@ export async function denseReport() {
 export async function jamReport(style: JamStyle) {
   const bpm = 120;
   const key: Key = { tonic: { letter: "A", accidental: 0 }, mode: style === "shuffle" ? "ionian" : "aeolian" };
-  const chords = { ballad: ["Am", "F", "C", "G"], shuffle: ["A7", "D7", "A7", "E7"], funk: ["Am7", "Am7", "D7", "D7"] }[style].map((name) => must(parseChord(name), name));
+  const chords = { ballad: ["Am", "F", "C", "G"], rock: ["Am", "F", "C", "G"], shuffle: ["A7", "D7", "A7", "E7"], funk: ["Am7", "Am7", "D7", "D7"] }[style].map((name) => must(parseChord(name), name));
   const fullest = {
     ballad: () => balladRound(chords, key, BALLAD.findIndex((r) => r.name === "Chorus") + 1),
+    rock: () => rockRound(chords, key, ROCK.length - 1),
     shuffle: () => shuffleRound(chords, key, SHUFFLE.length - 1),
     funk: () => funkRound(chords, key, FUNK.length - 1),
   };

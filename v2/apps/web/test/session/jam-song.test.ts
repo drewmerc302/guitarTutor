@@ -6,6 +6,7 @@ import type { BandNote } from "../../src/audio/band";
 import { BALLAD, balladRound, voicingOf } from "../../src/session/jamBallad";
 import { FUNK, LEAN, funkRound, funkVoicing } from "../../src/session/jamFunk";
 import { JAM_FRETS, jamBoxes, jamPicture, jamProgressions, jamSong, type JamLook, type JamSong } from "../../src/session/jamSong";
+import { ROCK, rockRound } from "../../src/session/jamRock";
 import { SECOND, SHUFFLE, shuffleRound, shuffleVoicing } from "../../src/session/jamShuffle";
 import { rootRow } from "../../src/session/music";
 import type { JamStyle } from "../../src/session/types";
@@ -193,6 +194,43 @@ describe("what the band plays", () => {
         });
       });
     }
+  });
+
+  it("plays pop rock in every key and over three chords as well: in the key, in range, in order and inside the round, and each bar begins on its root", () => {
+    const ROCK_RANGES: Readonly<Record<string, readonly [number, number]>> = { ...RANGES, bass: [26, 51], jangle: [55, 80], organ: [60, 78] };
+    for (const { name, song } of songsOf("rock")) {
+      const chords = song.chords.map((c) => c.symbol);
+      const inKey = new Set([...SCALES[song.key.mode].intervals.map((i) => (pc(song.key.tonic) + i) % 12), ...song.chords.flatMap((c) => c.tones.map((t) => t.pitch))]);
+      ROCK.forEach((_, round) => {
+        const notes = rockRound(chords, song.key, round);
+        notes.forEach((n, i) => {
+          const what = `${name}, round ${String(round)}, ${n.player} at ${String(n.at)}`;
+          expect(n.at, what).toBeGreaterThanOrEqual(i === 0 ? 0 : notes[i - 1]!.at);
+          expect(n.at, what).toBeLessThan(chords.length * 4);
+          for (const midi of midis(n)) {
+            const [low, high] = ROCK_RANGES[n.player]!;
+            expect(midi >= low && midi <= high, `${what}: ${String(midi)}`).toBe(true);
+            if (n.player !== "bass") expect(inKey.has(midi % 12), `${what}: ${String(midi)}`).toBe(true);
+            else if (n.at % 4 === 0) expect(midi % 12, what).toBe(song.chords[n.at / 4]!.tones[0]!.pitch);
+          }
+        });
+      });
+    }
+  });
+
+  it("builds pop rock up: the loud guitars are muted until the lift, the band stops before each chorus, and the last choruses have a player more", () => {
+    const chords = A_MINOR.chords.map((c) => c.symbol);
+    const rounds = ROCK.map((_, i) => rockRound(chords, A_MINOR.key, i));
+    rounds.forEach((notes, i) => {
+      const { name } = ROCK[i]!;
+      const loud = notes.flatMap((n) => (n.player === "crunch" ? [n] : []));
+      expect(loud.length > 0, name).toBe(name !== "Break");
+      expect(loud.every((n) => n.muted === true), name).toBe(name === "Intro" || name === "Verse" || name === "Break");
+      if (name === "Lift") expect(notes.filter((n) => n.at > 15 || ("beats" in n && n.player !== "pad" && n.at + n.beats > 15.5)), name).toEqual([]);
+    });
+    const has = (i: number, player: BandNote["player"]): boolean => rounds[i]!.some((n) => n.player === player);
+    expect([4, 5, 8, 9].map((i) => has(i, "picked"))).toEqual([false, false, true, true]);
+    expect([1, 2].map((i) => has(i, "jangle"))).toEqual([false, true]);
   });
 
   it("starts each bar of the bass on the root of its chord", () => {

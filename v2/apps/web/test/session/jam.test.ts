@@ -171,6 +171,19 @@ describe("the Jam page's band", () => {
     expect(again.jam.getState()).toMatchObject({ style: "ballad", tempo: 73, progression: "minor-rock-loop" });
   });
 
+  it("has pop rock over the chords of the ballad, and after the last chorus it goes on from the first verse", async () => {
+    const { jam, world } = await jamRig();
+    jam.commands.setKey(note("E"), false);
+    jam.commands.setProgression("three-chord");
+    jam.commands.setStyle("rock");
+    expect(jam.getState()).toMatchObject({ title: "Pop rock in E major", tempo: 112, progression: "four-chord-pop" });
+    expect(jam.getState().styles.map((s) => s.label)).toEqual(["Ballad", "Pop rock", "Blues shuffle", "Funk"]);
+    jam.commands.toRound(9);
+    await jam.commands.start();
+    world.advance(((16 * 60) / 112) * 1000 + 400);
+    expect(jam.getState().at.round).toBe(1);
+  });
+
   it("has a funk, of a vamp that comes round every four bars, and the triad of a seventh chord over it", async () => {
     const { jam, world, bands: made } = await jamRig();
     jam.commands.setKey(note("A"), true);

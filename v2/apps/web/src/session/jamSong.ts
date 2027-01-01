@@ -7,8 +7,10 @@ import { chordDegrees, chordText, isTriad, noteAtDegree, noteText } from "./musi
 import type { JamLand, JamMove, JamNames, JamNote, JamShow, JamSpot, JamStyle } from "./types";
 
 /** The progressions to choose from in each style, in a minor key and in a major one, a bar to a chord. */
+const POP = { minor: ["minor-rock-loop", "minor-climb", "minor-circle"], major: ["four-chord-pop", "fifties", "three-chord"] };
 const PROGRESSIONS: Readonly<Record<JamStyle, Readonly<Record<"minor" | "major", readonly string[]>>>> = {
-  ballad: { minor: ["minor-rock-loop", "minor-climb", "minor-circle"], major: ["four-chord-pop", "fifties", "three-chord"] },
+  ballad: POP,
+  rock: POP,
   shuffle: { minor: ["minor-blues"], major: ["twelve-bar-blues", "twelve-bar-quick-change"] },
   funk: { minor: ["dorian-vamp"], major: ["mixolydian-vamp"] },
 };

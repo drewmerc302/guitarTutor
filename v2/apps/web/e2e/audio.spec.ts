@@ -283,7 +283,7 @@ test.describe("audio sink", { tag: "@slow" }, () => {
     expect(r.fillsOff).toBeLessThan(0.001);
   });
 
-  for (const style of ["ballad", "shuffle", "funk"] as const) test(`jam: the full band in a ${style} is under full scale on both sides, every player is in it, and nobody plays when all are off`, async ({ page }) => {
+  for (const style of ["ballad", "rock", "shuffle", "funk"] as const) test(`jam: the full band in a ${style} is under full scale on both sides, every player is in it, and nobody plays when all are off`, async ({ page }) => {
     const r = await call(page, "jamReport", style);
     console.log(`jam, ${style}: ${JSON.stringify(r.all)}`);
     for (const side of r.all) {
