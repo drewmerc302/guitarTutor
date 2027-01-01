@@ -53,7 +53,7 @@ test.describe("a first visit", () => {
   test("a bare address opens the cards of Practice with a row for who is new; coming back to the cards opens them", async ({ page }) => {
     await firstVisit(page);
     await expect(page).toHaveURL(/#\/practice$/);
-    await expect(page.locator(".hub-card")).toHaveCount(9);
+    await expect(page.locator(".hub-card")).toHaveCount(11);
     const welcome = page.locator("[data-part=basics]");
     await expect(welcome).toContainText("New to guitar? Start here, left to right.");
     await expectSilence(page);
@@ -93,7 +93,7 @@ test.describe("a bare address and a link to a screen", () => {
     await expect(page).toHaveURL(/#\/practice\/scales$/);
     await page.getByRole("link", { name: "Guitar Tutor" }).click();
     await expect(page).toHaveURL(/#\/practice$/);
-    await expect(page.locator(".hub-card")).toHaveCount(9);
+    await expect(page.locator(".hub-card")).toHaveCount(11);
     await page.goBack();
     await expect(page).toHaveURL(/#\/practice\/scales$/);
   });

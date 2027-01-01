@@ -23,6 +23,7 @@ const SPECS = [
   "jam.spec.ts",
   "library-bulk.spec.ts",
   "library.spec.ts",
+  "licks.spec.ts",
   "mount-takeover.spec.ts",
   "neck.spec.ts",
   "parts.spec.ts",
@@ -86,7 +87,7 @@ describe("specsFor", () => {
 
   it("keeps a change to the neck's lenses to Practice: the session's explore file does not run Play or the Library", () => {
     expect(run(["src/session/explore.ts", "src/session/types.ts", "src/screens/explore/words.ts"], true)).toEqual({
-      specs: ["explore-chart.spec.ts", "explore-help.spec.ts", "explore-roots.spec.ts", "explore.spec.ts", "fit-explore.spec.ts", "fit-practice.spec.ts", "hub.spec.ts", "jam.spec.ts", "pdf.spec.ts", "practice.spec.ts", "session.spec.ts", "sizes.spec.ts"],
+      specs: ["explore-chart.spec.ts", "explore-help.spec.ts", "explore-roots.spec.ts", "explore.spec.ts", "fit-explore.spec.ts", "fit-practice.spec.ts", "hub.spec.ts", "jam.spec.ts", "licks.spec.ts", "pdf.spec.ts", "practice.spec.ts", "session.spec.ts", "sizes.spec.ts"],
       all: false,
       slow: false,
     });
@@ -139,6 +140,7 @@ describe("specsFor", () => {
       "explore.spec.ts",
       "hub.spec.ts",
       "jam.spec.ts",
+      "licks.spec.ts",
       "neck.spec.ts",
       "parts.spec.ts",
       "pdf.spec.ts",

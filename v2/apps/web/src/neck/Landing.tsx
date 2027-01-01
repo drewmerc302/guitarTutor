@@ -16,12 +16,16 @@ export interface NeckFollow {
   moves: readonly { from: Point; to: Point }[];
   /** Where a guitar plays that is to be listened to. A ring waits at each place, and the page shows the one of the note that sounds. */
   solo?: readonly Point[];
+  /** The same places get a dashed ring too, which the page shows at the note that comes next. */
+  next?: true;
 }
 
 /** The line that closes round a landing: a circle 100 long, of which the page sets how much is drawn. */
 export const LANDING_LINE = "landing-line";
 /** The ring round the note a guitar plays; hidden until the page shows it. */
 export const SOLO_RING = "solo-ring";
+/** The dashed ring round the note that comes next; hidden until the page shows it. */
+export const NEXT_RING = "next-ring";
 /** How much of it that is, of 100, as the value of its `stroke-dasharray`. */
 export const landingDash = (done: number): string => `${fmt(Math.min(100, Math.max(0, done)))} 100`;
 
@@ -94,7 +98,7 @@ export function Landings({ follow: { landings, moves }, px, radius, limit }: { r
 }
 
 /** The rings round the notes that a guitar plays, over everything else: whole and dark, where a dashed one is for later. */
-export function SoloRings({ places, px, radius }: { readonly places: readonly Point[]; px(p: Point): Point; readonly radius: number }): ReactNode {
+export function SoloRings({ places, px, radius, next = false }: { readonly places: readonly Point[]; px(p: Point): Point; readonly radius: number; readonly next?: boolean | undefined }): ReactNode {
   const r = fmt(radius + SOLO);
   return (
     <g data-layer="solo" aria-hidden="true" pointerEvents="none">
@@ -104,6 +108,15 @@ export function SoloRings({ places, px, radius }: { readonly places: readonly Po
           <g key={`${String(x)} ${String(y)}`} data-part={SOLO_RING} visibility="hidden" transform={`translate(${String(x)} ${String(y)})`}>
             <circle r={r} fill="none" stroke={color.paper} strokeWidth={SOLO + 4} />
             <circle r={r} fill="none" stroke={color.ink} strokeWidth={SOLO} />
+          </g>
+        );
+      })}
+      {(next ? places : []).map((at) => {
+        const { x, y } = px(at);
+        return (
+          <g key={`${String(x)} ${String(y)}`} data-part={NEXT_RING} visibility="hidden" transform={`translate(${String(x)} ${String(y)})`}>
+            <circle r={r} fill="none" stroke={color.paper} strokeWidth={SOLO + 3} />
+            <circle r={r} fill="none" stroke={color.go} strokeWidth={rule.plain} strokeDasharray="7 5" />
           </g>
         );
       })}

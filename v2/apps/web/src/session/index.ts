@@ -12,6 +12,11 @@ export {
   useExplore,
   useJam,
   useJamNow,
+  useLicks,
+  useLicksNow,
+  useTechnique,
+  useTechniqueNow,
+  useBent,
   useLibrary,
   usePlay,
   usePlayFrame,
@@ -37,6 +42,7 @@ export type { AllCommands, FacadeHook, FacadeView } from "./react";
 export type * from "./types";
 export { MAX_BARS } from "./progression";
 export { FASTEST_JAM, SLOWEST_JAM } from "./jam";
+export { FASTEST_RIFF, SLOWEST_RIFF } from "./loop";
 export type { ProgressionFit } from "./fits";
 export { LIST_NAME_CHARS } from "./lists";
 export { namesFromFolders, type FolderNames } from "./folderNames";

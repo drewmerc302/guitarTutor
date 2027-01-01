@@ -1,0 +1,366 @@
+/* The Licks and the Technique page. Their frame, the strip and the neck are those of the Jam page (jam.css). */
+
+/* ---- What there is to choose from ---- */
+
+.op .riff-cards,
+.op .riff-parts {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.op .riff-cards {
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+}
+
+.op .riff-exercises {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+}
+
+.op .riff-parts {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+}
+
+.op .riff-parts[data-five] {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+
+.op :is(.riff-cards, .riff-parts) > li {
+  display: grid;
+  min-width: 0;
+}
+
+/* The frame is drawn inside, so that a heavier one moves nothing. */
+.op .riff-card,
+.op .riff-part {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  box-sizing: border-box;
+  min-width: 0;
+  min-height: var(--op-control-h);
+  padding: 7px 9px;
+  border: 0;
+  border-radius: var(--op-corner);
+  background: var(--op-paper);
+  box-shadow: inset 0 0 0 var(--op-rule-edge) var(--op-ink);
+  color: var(--op-ink);
+  font: 400 0.8125rem / 1.2 var(--op-font-text);
+  text-align: left;
+  cursor: pointer;
+}
+
+.op :is(.riff-card, .riff-part):hover {
+  background: var(--op-hover);
+}
+
+/* The one on the neck has a heavy frame, as every picture that is pressed. */
+.op .riff-card[aria-pressed="true"] {
+  background: var(--op-quiet);
+  box-shadow: inset 0 0 0 var(--op-rule-heavy) var(--op-ink);
+}
+
+.op .riff-card-name,
+.op .riff-part > strong {
+  font: 700 0.9375rem / 1.15 var(--op-font-text);
+}
+
+.op :is(.riff-card-kind, .riff-card-best, .riff-part-head) {
+  font-size: 0.75rem;
+}
+
+.op .riff-card-best {
+  min-height: 0.9rem;
+  margin-top: auto;
+  font-weight: 700;
+}
+
+.op .riff-shape {
+  display: block;
+  width: 100%;
+  height: 1.875rem;
+}
+
+.op .riff-shape line {
+  stroke: currentcolor;
+  stroke-opacity: 0.35;
+  stroke-width: 1;
+}
+
+.op .riff-shape circle {
+  fill: currentcolor;
+}
+
+.op .riff-for {
+  margin: 0;
+  font: 700 0.875rem / 1.2 var(--op-font-text);
+}
+
+/* ---- The parts of a solo, and the exercises in a row ---- */
+
+.op .riff-part {
+  justify-content: space-between;
+  min-height: 3.5rem;
+}
+
+.op .riff-part-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+  color: var(--op-faded);
+}
+
+.op .riff-part[data-yours] {
+  background: var(--op-tint);
+}
+
+.op .riff-part[aria-pressed="true"] {
+  box-shadow: inset 0 0 0 var(--op-rule-heavy) var(--op-ink);
+}
+
+.op .riff-part[data-now] {
+  background: var(--op-now);
+  box-shadow: inset 0 0 0 var(--op-rule-heavy) var(--op-ink);
+}
+
+.op .riff-part[data-now] .riff-part-head {
+  color: var(--op-ink);
+}
+
+/* ---- How fast ---- */
+
+.op .riff-speed {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+}
+
+.op .riff-speed > p {
+  margin: 0;
+  font: 400 0.875rem / 1.2 var(--op-font-text);
+}
+
+.op .riff-speed > p > span {
+  margin-left: 8px;
+  color: var(--op-faded);
+}
+
+.op .riff-track {
+  position: relative;
+  flex: 1 1 8rem;
+  box-sizing: border-box;
+  height: 14px;
+  margin-right: 6px;
+  border: var(--op-rule-hair, 1px) solid var(--op-ink);
+  border-radius: 3px;
+  background: var(--op-paper);
+}
+
+.op .riff-track > span {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+}
+
+.op .riff-track-best {
+  left: 0;
+  background: var(--op-now);
+}
+
+.op .riff-track-goal {
+  border-left: 2px dashed var(--op-go);
+}
+
+.op .riff-track > .riff-track-now {
+  top: -4px;
+  bottom: -4px;
+  width: 4px;
+  margin-left: -2px;
+  background: var(--op-ink);
+}
+
+/* ---- The neck, and the gauge of a bend beside it ---- */
+
+.op .riff > .riff-stage {
+  flex: 1 1 0;
+}
+
+.op .riff-stage {
+  display: flex;
+  gap: 12px;
+}
+
+.op .riff-stage > .jam-neck {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.op .riff-gauge {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 6px;
+  box-sizing: border-box;
+  width: 12rem;
+  min-height: 0;
+  padding: 8px;
+  border-radius: var(--op-corner);
+  box-shadow: inset 0 0 0 var(--op-rule-edge) var(--op-ink);
+}
+
+.op .riff-gauge > svg {
+  flex: 1 1 0;
+  min-height: 5rem;
+  width: 100%;
+}
+
+.op .riff-gauge line {
+  stroke: var(--op-ink);
+  stroke-width: 2;
+}
+
+.op .riff-gauge text {
+  fill: var(--op-ink);
+  font: 400 13px var(--op-font-text);
+}
+
+.op .riff-gauge [data-goal] text {
+  font-weight: 700;
+}
+
+.op .riff-gauge-goal {
+  fill: var(--op-now);
+}
+
+.op .riff-gauge path {
+  fill: var(--op-go);
+  stroke: var(--op-paper);
+}
+
+.op .riff-gauge > p {
+  min-height: 3.2em;
+  margin: 0;
+  font: 400 0.875rem / 1.2 var(--op-font-text);
+}
+
+/* ---- The tab ---- */
+
+.op .riff-tab {
+  position: relative;
+  overflow: auto hidden;
+}
+
+.op .riff-tab-page {
+  position: relative;
+}
+
+.op .riff-marker {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -12px;
+  width: 24px;
+  background: var(--op-now);
+  mix-blend-mode: var(--op-now-blend);
+  pointer-events: none;
+}
+
+.op .riff-strokes {
+  display: block;
+  fill: none;
+  stroke: var(--op-ink);
+  stroke-width: 2;
+}
+
+.op .jam-key .riff-strokes {
+  display: inline-block;
+  vertical-align: -1px;
+}
+
+.op .jam-key > [data-is="word"]::before {
+  display: none;
+}
+
+.op .riff-yours {
+  display: grid;
+  box-sizing: border-box;
+  height: 11rem;
+  place-items: center;
+  border-radius: var(--op-corner);
+  background: var(--op-tint);
+  text-align: center;
+}
+
+.op .riff-yours > p,
+.op .riff-note {
+  margin: 0;
+  font: 400 1rem / 1.3 var(--op-font-text);
+}
+
+/* ---- Less room ---- */
+
+@container jam (max-width: 62rem) {
+  .op .riff-cards {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .op .riff-card {
+    justify-content: center;
+  }
+
+  .op .riff-shape {
+    display: none;
+  }
+}
+
+@container jam (max-width: 40rem) {
+  .op :is(.riff-cards, .riff-exercises) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .op .riff-parts,
+  .op .riff-parts[data-five] {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .op .riff-stage[data-beside] {
+    flex-direction: column;
+  }
+
+  .op .riff-gauge {
+    width: auto;
+  }
+}
+
+/* On a tablet what there is to choose from takes the place of something: for one lick of the line over the neck, else of the tab, which is there again when it plays. */
+@media (max-height: 53rem) {
+  @container explore (min-width: 56.01rem) {
+    .op .riff[data-page="one"][data-open=""] > .jam-words,
+    .op .riff[data-page="solo"][data-open] > :is(.riff-tab, .riff-yours),
+    .op .riff[data-open="exercises"] > .riff-tab {
+      display: none;
+    }
+  }
+}
+
+/* The page scrolls there, and the neck has a height of its own. */
+@container explore (max-width: 56rem) {
+  .op .riff > .riff-stage {
+    flex: none;
+  }
+
+  .op .riff-stage > .jam-neck {
+    flex: 1 1 auto;
+    height: 18.75rem;
+  }
+}
+
+/* A phone on its side: the neck and the tab in as little as they need. */
+@media (max-height: 599px) {
+  .op .riff-stage > .jam-neck {
+    height: 13rem;
+  }
+}

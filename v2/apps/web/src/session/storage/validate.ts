@@ -10,7 +10,8 @@ import { NAME_MAX_CHARS, clipText, pieceOf, reportOf, type PreparedPiece } from 
 import type { Bookmark, DrillChordShape, DrillOrder, DrillPace, DrillSystem, DrillThing, SongSection } from "../types";
 import { readBand } from "../band";
 import { readTrainer } from "./drills";
-import { PREPARED_ALONE_VERSION, PREPARED_TIMED_VERSION, PREPARED_VERSION, itemIdOf, type DrillRecipe, type ExerciseRecipe, type GoneItem, type NeckSetup, type ProgressionRecipe, type SavedSetup, type StoredItem } from "./types";
+import { readNote } from "../keys";
+import { PREPARED_ALONE_VERSION, PREPARED_TIMED_VERSION, PREPARED_VERSION, itemIdOf, type DrillRecipe, type ExerciseRecipe, type GoneItem, type LicksRecipe, type NeckSetup, type ProgressionRecipe, type SavedSetup, type StoredItem } from "./types";
 
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => typeof v === "object" && v !== null && !Array.isArray(v);
@@ -73,6 +74,16 @@ function drillOf(v: Obj): DrillRecipe | undefined {
     tuning: v.tuning,
     capo: v.capo,
   };
+}
+
+/** How many parts a solo can have. */
+const PARTS_MAX = 64;
+function licksOf(v: Obj): LicksRecipe | undefined {
+  const tonic = readNote(v.tonic);
+  const { parts } = v;
+  if (tonic === undefined || !Array.isArray(parts) || parts.length === 0 || parts.length > PARTS_MAX || !parts.every((p) => p === null || isStr(p))) return undefined;
+  if (!isNum(v.bpm) || !isTuning(v.tuning) || !isNum(v.capo)) return undefined;
+  return { kind: "licks", tonic, bpm: v.bpm, parts: parts as (string | null)[], place: v.place === 3 || v.place === 4 ? v.place : 1, tuning: v.tuning, capo: v.capo };
 }
 
 const isShape = (v: unknown, strings: number): v is (number | null)[] =>
@@ -198,11 +209,12 @@ export function storedItemOf(v: unknown): StoredItem | undefined {
       ...(timing === undefined ? {} : { timing }),
     };
   }
-  // A drill through the keys is kept with the exercises.
+  // A drill through the keys is kept with the exercises, and so are the licks.
   const drill = v.kind === "exercise" && isObj(v.recipe) && v.recipe.kind === "drill";
-  if ((v.kind !== "exercise" && v.kind !== "progression") || !isObj(v.recipe) || (v.recipe.kind !== v.kind && !drill)) return undefined;
+  const licks = v.kind === "exercise" && isObj(v.recipe) && v.recipe.kind === "licks";
+  if ((v.kind !== "exercise" && v.kind !== "progression") || !isObj(v.recipe) || (v.recipe.kind !== v.kind && !drill && !licks)) return undefined;
   if (!isStr(v.id) || v.id === "" || !isStr(v.title) || !isIsoDate(v.addedOn)) return undefined;
-  const recipe = drill ? drillOf(v.recipe) : v.kind === "exercise" ? exerciseOf(v.recipe) : progressionOf(v.recipe);
+  const recipe = drill ? drillOf(v.recipe) : licks ? licksOf(v.recipe) : v.kind === "exercise" ? exerciseOf(v.recipe) : progressionOf(v.recipe);
   if (recipe === undefined) return undefined;
   const setup = setupOf(v.setup);
   return { kind: v.kind, id: v.id, title: clipText(v.title, NAME_MAX_CHARS), addedOn: v.addedOn as IsoDate, recipe, ...(setup === undefined ? {} : { setup }), ...(v.named === true ? { named: true } : {}) };

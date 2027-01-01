@@ -9,7 +9,7 @@ import type { ChordSheet } from "@gt/pdftab";
 import type { Band } from "../band";
 import type { SongTiming } from "../timing";
 import type { PreparedPiece } from "../host/protocol";
-import type { Bookmark, DrillOrder, DrillThing, SongSection } from "../types";
+import type { Bookmark, DrillOrder, DrillThing, LickPlace, SongSection } from "../types";
 
 /** Changes when the way a piece is prepared changes: older prepared data is then made again from the file. */
 export const PREPARED_VERSION = 3;
@@ -39,6 +39,18 @@ export interface DrillRecipe {
   start: NoteName;
   mode: KeyMode;
   bpm: number;
+  tuning: MidiNote[];
+  capo: number;
+}
+
+/** A lick, or a blues with licks in its parts (`null` is a part of the player's own), by the names they have in the app. */
+export interface LicksRecipe {
+  kind: "licks";
+  tonic: NoteName;
+  bpm: number;
+  /** One for a lick by itself. */
+  parts: (string | null)[];
+  place: LickPlace;
   tuning: MidiNote[];
   capo: number;
 }
@@ -120,7 +132,7 @@ export interface MadeItem {
   id: string;
   title: string;
   addedOn: LibraryEntry["addedOn"];
-  recipe: ExerciseRecipe | DrillRecipe | ProgressionRecipe;
+  recipe: ExerciseRecipe | DrillRecipe | ProgressionRecipe | LicksRecipe;
   /** Left out on what was saved before it was kept. */
   setup?: SavedSetup;
   /** Set once the player named it: its title does not follow what is in it any more. */

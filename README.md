@@ -6,7 +6,7 @@ A guitar practice app that runs in the browser, on a computer, an iPad or a phon
 
 Your songs, your practice and your settings stay on your device. There are no accounts.
 
-<img src="docs/screenshots/v2/hub.png" alt="Practice: a band for playing along with your own files, the beginner row Just the basics, and nine cards from Chords to All 12 keys" />
+<img src="docs/screenshots/v2/hub.png" alt="Practice: a band for playing along with your own files, the beginner row Just the basics, and eleven cards from Chords to All 12 keys" />
 
 **Practice** is the page above. It goes from the first chords at the top to the whole neck below. **Songs** holds your own files and the player they open in.
 
@@ -62,7 +62,7 @@ The tuner is on each of these pages and on the metronome. It plays the tone of a
 - 41 scales in any key, tuning or capo position, as CAGED shapes, pentatonic boxes, three notes per string, diagonals or the whole neck.
 - What is on the neck is the drill: press Start and it plays, with the tab under it.
 - Save it under a name and open it again later, or copy a link to it.
-- Generate PDF makes a printable sheet of the lesson on the page: the neck, the notes and the tab. Every other page of Practice has it too, except Jam, the metronome and the beginner pages.
+- Generate PDF makes a printable sheet of the lesson on the page: the neck, the notes and the tab. Every other page of Practice has it too, except Technique, Jam, Licks, the metronome and the beginner pages.
 - Twelve patterns (thirds, groups of four, string skipping and more), with accents, rhythm, direction, picking, hammer-ons and pull-offs.
 - A click with an optional count-in on every round, and a tempo that can climb by itself.
 
@@ -95,6 +95,21 @@ The tuner is on each of these pages and on the metronome. It plays the tone of a
   <tr>
     <td width="50%" valign="top"><img src="docs/screenshots/v2/practice-intervals.png" alt="Intervals: every perfect fifth from A on the neck, with a box for each string the root can be on" /><br /><b>Pick an interval by name: where it is, and what it sounds like</b></td>
     <td width="50%" valign="top"><img src="docs/screenshots/v2/saved.png" alt="Saved practice: a progression and three exercises, each with a Practice button" /><br /><b>Saved practice: anything you save, under your own names</b></td>
+  </tr>
+</table>
+
+### Technique
+
+- Twelve exercises: warm-ups, picking, hammer-ons and pull-offs, slides, vibrato and bends. All but the bends go over all six strings, and you choose the fret to start at.
+- The neck shows which finger plays each note, the tab which way the pick goes.
+- After a clean time press "Clean: 4 faster", after a messy one "Messy: 8 slower". The page keeps the fastest you had each exercise clean.
+- **Bends:** the guitar plays the note to reach, then you bend to it. If you allow the microphone, a gauge shows how high your bend is and says whether it was right.
+- **Five in a row:** one exercise of each kind in 5, 10 or 15 minutes, each at your best clean speed. They follow each other by themselves.
+
+<table>
+  <tr>
+    <td width="50%" valign="top"><img src="docs/screenshots/v2/practice-technique.png" alt="Technique: One finger a fret playing at 86 bpm, the fingers 1 to 4 on all six strings from fret 5, pick strokes over the tab, and a bar with the best clean speed" /><br /><b>An exercise, with its fingers, its pick strokes and your best clean speed</b></td>
+    <td width="50%" valign="top"><img src="docs/screenshots/v2/practice-technique-row.png" alt="Technique: five exercises in a row, the first of them playing, with the time that is left" /><br /><b>Five in a row, one of each kind</b></td>
   </tr>
 </table>
 
@@ -144,6 +159,22 @@ The tuner is on each of these pages and on the metronome. It plays the tone of a
   <tr>
     <td width="50%" valign="top"><img src="docs/screenshots/v2/practice-jam-bridge.png" alt="Jam: the bridge of a pop rock song in A minor, with the chords Bb, F, Dm and C, F now and Dm next, and the D minor pentatonic box 4 on the neck" /><br /><b>The bridge of a pop rock song: other chords and another scale, at the same frets</b></td>
     <td width="50%" valign="top"><img src="docs/screenshots/v2/practice-jam-solos.png" alt="Jam: solos are traded over pop rock in A minor; it is the band's turn, with a dark ring round the note its guitar plays, and a count of the beats until yours" /><br /><b>Trading solos: a ring shows each note of the band's guitar, and then it is your turn</b></td>
+  </tr>
+</table>
+
+### Licks
+
+- 24 short phrases, written for the app: eight easy, eight medium and eight hard. Each is two bars long and can be played in any key, at two places on the neck where it fits.
+- The note that sounds has a dark ring, the next one a dashed blue ring, and a mark goes along the tab.
+- **Play along** with the guitar, or **take turns**: it plays the lick, then you play it back to the click.
+- **A solo:** a twelve-bar blues in six parts. Put a lick in a part or leave it to yourself, and play it with the band.
+- **Jam with it:** the band's guitar plays this lick on the Jam page, and you answer.
+- Save a lick or a whole solo to your saved practice.
+
+<table>
+  <tr>
+    <td width="50%" valign="top"><img src="docs/screenshots/v2/practice-licks.png" alt="Licks: Through the blue note in A, with a ring round the note that sounds, a dashed one round the next, and a mark on the tab" /><br /><b>A lick on the neck and in the tab, then it is your turn</b></td>
+    <td width="50%" valign="top"><img src="docs/screenshots/v2/practice-licks-solo.png" alt="Licks: a blues solo in A in six parts, three with a lick and three with You" /><br /><b>A solo from licks, with parts left for you</b></td>
   </tr>
 </table>
 

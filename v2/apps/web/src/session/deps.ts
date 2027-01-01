@@ -10,7 +10,7 @@ import type { Band, BandParts, Microphone, NoMicrophone } from "../audio";
 import type { ImportHost } from "./host/importHost";
 import type { KeptNote } from "./kept";
 import type { AppStorage } from "./storage/types";
-import type { Screen } from "./types";
+import type { PracticePlace, Screen } from "./types";
 
 /** The page's one audio context, as the session uses it. */
 export interface AudioHost {
@@ -116,7 +116,7 @@ export interface SessionDeps {
   /** The full address of a shared state of Practice. */
   linkTo(screen: "practice", code: string): string;
   /** Changes the address to a screen; the app frame answers with `enterScreen`. */
-  navigate(screen: Screen): void;
+  navigate(screen: Screen, page?: PracticePlace): void;
   /** A new unique id. */
   newId(): string;
 }

@@ -6,7 +6,7 @@
  * edge, and every target is as large as the density asks (DX-02: 44 px each way
  * on touch; with a mouse controls 32 px tall and list rows 28), and no larger
  * (with a mouse at most 34 and 30, on touch 46). The instruments (the neck, the tab, the form, the chord chart, the
- * map of the song, the strum and accent grids, the field of the strum with its arrows under its name, the arm of the metronome, the days of the calendar, the chords of a progression) draw their
+ * map of the song, the strum and accent grids, the field of the strum with its arrows under its name, the arm of the metronome, the days of the calendar, the chords of a progression, the parts of a solo) draw their
  * own inks and are left out.
  */
 
@@ -28,6 +28,7 @@ export const INSTRUMENTS = [
   ".practice-turn",
   ".practice-chart",
   ".jam-chords",
+  ".riff-parts",
 ] as const;
 
 /** The seven kinds. A readout is information, but a long title that opens in full is one that can be pressed. */
@@ -54,7 +55,7 @@ export interface Audit {
    * Rule 6 the other way: taller than the density's control (DX-02). With a mouse a control is at most 34 px tall and
    * a list row 30; on touch at most 46. A large command, and a control of a transport (04 section 3: at least 56 px on
    * touch), may be as tall as the density's large control and 2 px more: 34 with a mouse, 58 on touch. Left out: what
-   * has no fixed height (a place on the bar, a link in text, a readout, a field of many lines, a drop zone, a card of the hub, the picture a song is opened by), and the row the progressions are picked from.
+   * has no fixed height (a place on the bar, a link in text, a readout, a field of many lines, a drop zone, a card of the hub or of a lick, the picture a song is opened by), and the row the progressions are picked from.
    */
   large: string[];
   /** A choice that is not exactly the density's height, a row's or a control's (DX-02: no 33 px from an edge that rounds). */
@@ -136,7 +137,7 @@ export async function audit(page: Page, scope = ".shell"): Promise<Audit> {
         const most = density === "touch" ? (large ? 58 : 46) : row ? 30 : 34;
         // The progressions are what their page is about, and taller than the rows under them.
         const picker = face.closest("[data-part=presets]") !== null;
-        const free = kind === "place" || kind === "link" || kind === "readout" || face.matches("textarea, .op-file, .hub-card, .hub-low, .basics-chord, .tuner-string, .lib-open-song, .lib-pick-row .op-check, .explore-shape, .practice-strum .op-field-button") || picker;
+        const free = kind === "place" || kind === "link" || kind === "readout" || face.matches("textarea, .op-file, .hub-card, .hub-low, .basics-chord, .tuner-string, .lib-open-song, .lib-pick-row .op-check, .explore-shape, .riff-card, .practice-strum .op-field-button") || picker;
         if (!free && face.closest("[inert]") === null && box.height > most + 0.5) out.large?.push(`${label}: ${String(Math.round(box.width))}x${String(Math.round(box.height))}`);
         const exact = density === "touch" ? 44 : row ? 28 : 32;
         if (kind === "choice" && !large && !picker && face.closest("[inert]") === null && Math.abs(box.height - exact) > 0.25) out.uneven?.push(`${label}: ${String(box.height)} tall, not ${String(exact)}`);
@@ -145,7 +146,7 @@ export async function audit(page: Page, scope = ".shell"): Promise<Audit> {
           case "command":
             // A hard print shadow in the color of its edge (DX-03), as deep as the look has it: 2 px, or none at all.
             // A box with a shape in it is a picture to press: the picked one has a heavy frame instead.
-            if (!disabled && !face.matches(".explore-shape") && (!style.boxShadow.includes(`${style.borderTopColor} ${shadow} ${shadow} 0px`) || bg === INK)) out.misdrawn?.push(`${label}: a command has the print shadow of the look and no ink fill (${style.boxShadow})`);
+            if (!disabled && !face.matches(".explore-shape, .riff-card") && (!style.boxShadow.includes(`${style.borderTopColor} ${shadow} ${shadow} 0px`) || bg === INK)) out.misdrawn?.push(`${label}: a command has the print shadow of the look and no ink fill (${style.boxShadow})`);
             break;
           case "go":
             if (!disabled && (bg !== GO || style.color !== GO_INK || face.querySelector("svg") === null)) out.misdrawn?.push(`${label}: Go has its own color and lettering, and a glyph (${bg}, ${style.color})`);

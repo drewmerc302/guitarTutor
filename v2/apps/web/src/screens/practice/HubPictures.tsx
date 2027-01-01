@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { color, markerInk } from "../../design";
-import type { BasicsPage, Topic } from "../../session";
+import type { BasicsPage, PracticePlace, Topic } from "../../session";
 
 /** A dot on a small neck: its string and fret, whether it is the root, and what stands in it. */
 interface Dot {
@@ -58,8 +58,8 @@ function Word({ x, y, size = 22, box, now = false, children }: { readonly x: num
   );
 }
 
-/** What has a card: a drill, or the band to play over. */
-export type HubThing = Topic | "jam";
+/** What has a card: a drill, or a page where something is played. */
+export type HubThing = Topic | PracticePlace;
 
 const PICTURES: Readonly<Partial<Record<HubThing, ReactNode>>> = {
   scales: (
@@ -113,14 +113,51 @@ const PICTURES: Readonly<Partial<Record<HubThing, ReactNode>>> = {
       </text>
     </>
   ),
-  metronome: [1, 2, 3, 4].map((beat) => (
-    <g key={beat} className="hub-beat" data-first={beat === 1 ? "" : undefined}>
-      <rect x={beat * 52 - 42} y={beat === 1 ? 14 : 38} width={42} height={beat === 1 ? 68 : 44} />
-      <text x={beat * 52 - 21} y={69} fontSize={24} textAnchor="middle">
-        {beat}
-      </text>
-    </g>
-  )),
+  // Three notes of a tab, the first one bent.
+  licks: (
+    <>
+      {[18, 38, 58, 78].map((y) => (
+        <line key={y} className="hub-line" x1={8} x2={WIDE - 8} y1={y} y2={y} strokeWidth={1.4} />
+      ))}
+      {([[40, 58, "7"], [104, 38, "5"], [150, 38, "8"], [194, 58, "5"]] as const).map(([x, y, fret]) => (
+        <g key={x}>
+          <rect className="hub-clear" x={x - 11} y={y - 10} width={22} height={20} />
+          <text className="hub-word" x={x} y={y + 9} fontSize={26} textAnchor="middle">
+            {fret}
+          </text>
+        </g>
+      ))}
+      <path className="hub-line" d="M54 58 Q74 58 74 16 M66 25 L74 13 L82 25" fill="none" strokeWidth={3} />
+      <path className="hub-line" d="M108 20 Q127 6 146 20" fill="none" strokeWidth={2.5} />
+    </>
+  ),
+  technique: (
+    <SmallNeck
+      lo={4}
+      frets={6}
+      dots={([[4, 5, "1"], [4, 6, "2"], [4, 7, "3"], [4, 8, "4"], [3, 5, "1"], [3, 6, "2"], [3, 7, "3"], [3, 8, "4"]] as const).map(([string, fret, text]) => ({ at: [string, fret], text, finger: true }))}
+    />
+  ),
+  // A wooden metronome with its arm to one side, and the drums that can play instead of the click.
+  metronome: (
+    <>
+      <path className="hub-box" d="M36 8 H62 L82 90 H16 Z" strokeLinejoin="round" />
+      <path className="hub-line" d="M20 72 H78" strokeWidth={2.5} />
+      <g transform="rotate(24 49 72)">
+        <path className="hub-line" d="M49 72 V4" strokeWidth={3.5} />
+        <path className="hub-box" data-now="" d="M40 20 H58 L55 35 H43 Z" strokeLinejoin="round" />
+      </g>
+      <path className="hub-line" d="M122 20 V60 M122 72 L112 90 M122 72 L132 90 M206 18 V50 M194 84 V91 M216 84 V91 M150 44 V30 M176 44 V30" fill="none" strokeWidth={2.5} />
+      <ellipse className="hub-box" cx={122} cy={18} rx={17} ry={4} transform="rotate(-10 122 18)" />
+      <ellipse className="hub-box" cx={202} cy={16} rx={16} ry={4} transform="rotate(10 202 16)" />
+      <rect className="hub-box" x={190} y={50} width={28} height={34} rx={3} />
+      <rect className="hub-box" x={108} y={56} width={30} height={15} rx={3} />
+      <circle className="hub-box" cx={163} cy={65} r={25} />
+      <circle className="hub-box" cx={163} cy={65} r={17} />
+      <rect className="hub-box" x={138} y={20} width={23} height={19} rx={3} transform="rotate(-6 149 29)" />
+      <rect className="hub-box" x={165} y={20} width={23} height={19} rx={3} transform="rotate(6 177 29)" />
+    </>
+  ),
   keys: KEYS.map((key, i) => (
     <Word key={key} x={14 + (i % 6) * 35} y={38 + Math.floor(i / 6) * 42} size={21} {...(i === 0 ? { box: 29, now: true } : {})}>
       {key}

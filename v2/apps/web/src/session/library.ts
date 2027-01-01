@@ -32,7 +32,7 @@ import type { SongTiming } from "./timing";
 import { frontIn, frontOf } from "./front";
 import { createMemo, createView, type View } from "./store";
 import { pickTrack, playableCount, trackRows } from "./trackChoice";
-import { PREPARED_VERSION, itemIdOf, type GoneItem, type MadeItem, type ProgressionRecipe, type SongItem, type StoredItem } from "./storage/types";
+import { PREPARED_VERSION, itemIdOf, type GoneItem, type LicksRecipe, type MadeItem, type ProgressionRecipe, type SongItem, type StoredItem } from "./storage/types";
 import { BOOKMARKS_MAX, goneItemOf, sectionsIn, storedFileOf, storedItemOf, storedPieceOf } from "./storage/validate";
 import { LENSES_FULL, typed } from "./typed";
 import type { Bookmark, DeletedRow, ItemKind, LibraryCommands, LibraryFront, LibraryRow, LibraryState, Outcome, RowBookmark, Screen, SheetRow, SongList, SongSort } from "./types";
@@ -126,8 +126,8 @@ function readFacts(made: MadeItem["recipe"] | SavedLens): SavedFacts {
   // A view from before the tuning was kept with it has no frets that are sure.
   if (!("kind" in made)) return made.tuning === undefined ? {} : fretsOf(made.lens, made.tuning, made.capo ?? 0);
   const tempo = { tempo: made.bpm };
-  // A drill through the keys goes all over the neck.
-  if (made.kind === "drill") return tempo;
+  // A drill through the keys goes all over the neck, and a lick has its frets on its page.
+  if (made.kind === "drill" || made.kind === "licks") return tempo;
   if (made.kind === "exercise") return { ...tempo, ...fretsOf(made.lens, made.tuning, made.capo) };
   if (hasPage(made)) return { ...tempo, changes: made.chords.map((c) => c.name).filter((name, i, all) => name !== all[i - 1]) };
   // One chord, or its triads: the shapes themselves.
@@ -182,6 +182,8 @@ export interface LibraryDeps {
   openProgression(item: MadeItem, recipe: ProgressionRecipe): Outcome;
   /** Puts a saved exercise back on its page in Practice, as it was set up; `null` for one that was saved before that was kept. */
   openExercise(item: MadeItem): Outcome | null;
+  /** Puts a saved lick, or a solo from them, back on its page. */
+  openLicks(recipe: LicksRecipe): Outcome;
   /** An item was renamed (what it is called now) or removed (`null`). */
   onItemChanged(id: string, names: SongNames | null): void;
 }
@@ -458,6 +460,7 @@ export function createLibrary(core: Core, deps: LibraryDeps): Library {
     if (item === undefined) return GONE;
     if (item.kind === "song") return openSong(item, trackId, wanted);
     const { recipe, title } = item;
+    if (recipe.kind === "licks") return refuse("on-its-page", "This is played on the page of the licks. Open it from your saved practice.");
     const made = recipe.kind === "exercise" ? exercisePiece(recipe) : recipe.kind === "drill" ? drillPiece(recipe, title) : progressionPiece(recipe, title);
     return made.ok ? { ok: true, loaded: { itemId: id, kind: item.kind, title, artist: null, piece: made.value, song: null } } : made;
   }
@@ -1104,6 +1107,11 @@ export function createLibrary(core: Core, deps: LibraryDeps): Library {
       if (item.kind === "progression" && item.recipe.kind === "progression" && hasPage(item.recipe)) {
         const r = deps.openProgression(item, item.recipe);
         if (r.ok) core.deps.navigate("practice");
+        return r;
+      }
+      if (item.kind !== "song" && item.recipe.kind === "licks") {
+        const r = deps.openLicks(item.recipe);
+        if (r.ok) core.deps.navigate("practice", "licks");
         return r;
       }
       const onPage = item.kind === "song" ? null : deps.openExercise(item);

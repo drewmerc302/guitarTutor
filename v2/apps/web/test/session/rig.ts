@@ -114,6 +114,8 @@ export interface RigOptions {
   cancelPdf?: () => void;
   /** The band of the Jam page; left out, there is none. */
   band?: SessionDeps["band"];
+  /** The microphone; left out, there is none. */
+  microphone?: SessionDeps["microphone"];
   /** Makes an import host, in place of the one that answers at once; for tests where reads overlap. */
   importHost?: () => ImportHost;
 }
@@ -196,6 +198,7 @@ export function pendingRig(options: RigOptions = {}): SessionRig {
       : {}),
     audio: () => audio,
     ...(options.band === undefined ? {} : { band: options.band }),
+    ...(options.microphone === undefined ? {} : { microphone: options.microphone }),
     soundWatch: {
       running: () => sound.running,
       subscribe(listener) {

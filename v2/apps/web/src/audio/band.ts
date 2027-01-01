@@ -23,6 +23,23 @@ interface Held extends Played {
   readonly beats: number;
 }
 
+/** A note of the guitar that plays the solos, and the licks and the exercises. */
+export interface LeadNote extends Held {
+  readonly player: "lead";
+  readonly level: number;
+  /** Slides into the note, from two frets below or from so many frets away, lower ones under 0. */
+  readonly slid?: boolean | number;
+  /** Bent up so many half steps, and `back` down again. */
+  readonly bend?: 1 | 2;
+  readonly back?: boolean;
+  /** Not picked: hammered on or pulled off. */
+  readonly soft?: boolean;
+  /** Through a clean amp. */
+  readonly clean?: boolean;
+  /** Shakes so many times a second from its start, and not at all at 0. Left out, a long note begins to shake after a while. */
+  readonly shake?: number;
+}
+
 /** A note of one of the players. */
 export type BandNote =
   | (Played & { readonly player: "drums"; readonly piece: KitPiece; /** 0 to 1. */ readonly velocity: number; /** Seconds behind the beat. */ readonly late?: number })
@@ -43,13 +60,15 @@ export type BandNote =
   | (Played & { readonly player: "scratch"; readonly midis: readonly number[]; readonly beats: number; readonly level: number; readonly up: boolean; readonly how: "plain" | "slid" | "dead" })
   /** One string with the heel of the hand on it. */
   | (Held & { readonly player: "line"; readonly level: number })
-  /** The guitar that plays the solos; `slid` comes up from two frets below. */
-  | (Held & { readonly player: "lead"; readonly level: number; readonly slid?: boolean })
+  /** The guitar that plays the solos. */
+  | LeadNote
+  /** What an exercise is played to; `accent` on the first beat of a bar. It is there whoever is off. */
+  | (Played & { readonly player: "click"; readonly accent: boolean; readonly level?: number })
   /** Keys of the clavinet; `open` is how far its filter opens, 1 all the way. */
   | (Played & { readonly player: "clav"; readonly midis: readonly number[]; readonly beats: number; readonly level: number; readonly open: number });
 
 /** The part each player is turned off with; a solo is asked for by itself, so it is there whoever else is. */
-const PART_OF: Readonly<Record<BandNote["player"], BandPart | null>> = { lead: null, drums: "drums", bass: "bass", keys: "keys", pad: "keys", organ: "keys", picked: "guitars", crunch: "guitars", boogie: "guitars", chop: "guitars", scratch: "guitars", line: "guitars", clav: "keys", jangle: "guitars" };
+const PART_OF: Readonly<Record<BandNote["player"], BandPart | null>> = { lead: null, click: null, drums: "drums", bass: "bass", keys: "keys", pad: "keys", organ: "keys", picked: "guitars", crunch: "guitars", boogie: "guitars", chop: "guitars", scratch: "guitars", line: "guitars", clav: "keys", jangle: "guitars" };
 
 export type BandParts = Readonly<Record<BandPart, boolean>>;
 
@@ -79,6 +98,10 @@ const KIT_LEVELS: Readonly<Record<KitPiece, number>> = { kick: 1, snare: 1, "hat
 /** How long the lead guitar slides, and from what length on it lets a note shake, seconds. */
 const SLIDE_SECONDS = 0.07;
 const SHAKES_FROM = 0.6;
+/** A bend starts this long after the stroke, and is up after so long; on a short note sooner, in parts of its length. */
+const BEND_WAITS = 0.07;
+const BEND_SECONDS = 0.28;
+const BEND_PARTS = [0.12, 0.5] as const;
 
 /** Where the phaser of the scratch guitar takes something away, in the middle of its way up and down, Hz. */
 const PHASES = [700, 1100, 1700, 2600] as const;
@@ -333,6 +356,13 @@ export function createBand(ctx: BaseAudioContext, set: SampleSet, piano: readonl
     }
     return chain(eq("highpass", 160), eq("peaking", 850, 0.7, 5), shape((x) => Math.tanh(4.2 * x + 0.2) - Math.tanh(0.2)), eq("lowpass", 5200), shape((x) => Math.tanh(1.8 * x)), cabinet);
   });
+  // The same guitar through a clean amp in a small room, for what has to be heard note by note.
+  const cleanAmp = once(() => {
+    const end = gain(0.95, stage.master);
+    end.connect(gain(0.22, stage.room));
+    return chain(eq("highpass", 90), shape((x) => Math.tanh(1.8 * x) / 1.6), eq("peaking", 400, 0.8, -3), eq("peaking", 2400, 0.9, 3), eq("lowpass", 5200), end);
+  });
+  const clickOut = once(() => gain(0.5, stage.master));
   const clavs = new Map<number, AudioBuffer>();
   const clavOf = (midi: number): AudioBuffer => {
     let buffer = clavs.get(midi);
@@ -488,29 +518,48 @@ export function createBand(ctx: BaseAudioContext, set: SampleSet, piano: readonl
     });
   }
 
-  function lead({ midi, beats, level, slid = false }: Extract<BandNote, { player: "lead" }>, at: number): void {
+  function lead({ midi, beats, level, slid = false, bend, back = false, soft = false, clean = false, shake: waves }: LeadNote, at: number): void {
     const seconds = beats * beat;
-    plucked("lead", set.guitar, midi, at + AHEAD + 0.005 * loose(), seconds, level * (1 + 0.06 * loose()), leadAmp(), {
+    const from = slid === true ? -2 : slid === false ? 0 : slid;
+    plucked("lead", set.guitar, midi, at + AHEAD + 0.005 * loose(), seconds, level * (1 + 0.06 * loose()), clean ? cleanAmp() : leadAmp(), {
       cents: 2 * loose(),
       release: 0.05,
+      soft,
       bends(speed, inTune, t) {
-        if (slid) {
-          speed.setValueAtTime(inTune * 2 ** (-2 / 12), t);
+        if (from !== 0) {
+          speed.setValueAtTime(inTune * 2 ** (from / 12), t);
           speed.linearRampToValueAtTime(inTune, t + SLIDE_SECONDS);
         }
-        if (seconds < SHAKES_FROM) return;
+        if (bend !== undefined) {
+          const waits = Math.min(BEND_WAITS, seconds * BEND_PARTS[0]);
+          const up = t + waits + Math.min(BEND_SECONDS, seconds * BEND_PARTS[1] * (back ? 0.6 : 1));
+          speed.setValueAtTime(inTune, t + waits);
+          speed.linearRampToValueAtTime(inTune * 2 ** (bend / 12), up);
+          if (back) {
+            speed.setValueAtTime(inTune * 2 ** (bend / 12), t + seconds * 0.5);
+            speed.linearRampToValueAtTime(inTune, t + seconds * 0.5 + (up - t - waits));
+          }
+        }
+        if (waves === 0 || back || (waves === undefined && seconds < SHAKES_FROM)) return;
         // A note that is held begins to shake after a while, as far as a finger moves the string.
         const shake = ctx.createOscillator();
-        shake.frequency.value = 5.4;
+        shake.frequency.value = waves ?? 5.4;
         const width = gain(0);
-        width.gain.setValueAtTime(0, t + 0.22);
-        width.gain.linearRampToValueAtTime(inTune * 0.011, t + 0.55);
+        const [still, full, wide] = waves === undefined ? [0.22, 0.55, 0.011] : [0.02, 0.12, 0.016];
+        width.gain.setValueAtTime(0, t + still);
+        width.gain.linearRampToValueAtTime(inTune * wide, t + full);
         shake.connect(width).connect(speed);
         shake.onended = () => width.disconnect();
         shake.start(t);
         shake.stop(t + seconds + 0.06);
       },
     });
+  }
+
+  function click({ accent, level = 1 }: Extract<BandNote, { player: "click" }>, at: number): void {
+    const { source, level: g } = voice(accent ? set.clicks.accent : set.clicks.normal, 1, clickOut());
+    g.gain.value = level;
+    source.start(Math.max(0, at + AHEAD));
   }
 
   function clav({ midis, beats, level, open }: Extract<BandNote, { player: "clav" }>, at: number): void {
@@ -582,6 +631,9 @@ export function createBand(ctx: BaseAudioContext, set: SampleSet, piano: readonl
             break;
           case "lead":
             lead(note, at);
+            break;
+          case "click":
+            click(note, at);
             break;
           case "clav":
             clav(note, at);

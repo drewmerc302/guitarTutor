@@ -1692,6 +1692,8 @@ export interface JamState {
   parts: Readonly<Record<JamPart, boolean>>;
   /** Solos are traded, rather than the whole song played. */
   solos: boolean;
+  /** The lick the band's guitar plays in its turns, where it was brought here; `null` for solos of its own. */
+  lick: string | null;
   /** Whose turn it is and in how many beats it changes, where solos are traded. */
   turn: { who: JamWho; beats: number } | null;
   /** Of this round, a bar each: a bridge has its own. */
@@ -1728,6 +1730,8 @@ export interface JamCommands {
   setStyle(style: JamStyle): void;
   /** Trades solos, or plays the whole song, from the top. */
   setSolos(on: boolean): void;
+  /** The band's guitar plays solos of its own again. */
+  dropLick(): void;
   setKey(tonic: NoteName, minor: boolean): void;
   setProgression(id: string): void;
   /** 40 to 200. */
@@ -1748,6 +1752,184 @@ export type JamFacade = Facade<JamState, JamCommands> & {
   now(): { round: number; left: number; solo: number | null };
 };
 
+// ---------------------------------------------------------------------------
+// Licks and technique: short pieces for one guitar
+
+/** The pages of Practice that are about playing something, rather than about a thing on the neck; by what they are in the address. */
+export type PracticePlace = "jam" | "licks" | "technique";
+
+export type LickLevel = "easy" | "medium" | "hard";
+/** The box a lick is played in: 1 as it is written, or the same notes a string lower (3) or higher (4). */
+export type LickPlace = 1 | 3 | 4;
+export type ExerciseKind = "Warm-up" | "Picking" | "Hammer-ons and pull-offs" | "Slides and vibrato" | "Bends";
+/** A finger of the left hand. */
+export type RiffFinger = 1 | 2 | 3 | 4;
+
+/** What stands on a place of the neck: the root of the piece, another note of it, the scale round it, or a finger. */
+export type RiffMark = JamSpot & { is: "root" | "note" | "scale" | RiffFinger; label: string };
+
+/** The neck of a short piece. */
+export interface RiffNeck {
+  neck: NeckVM;
+  /** The frets that are shaded. */
+  from: FretNumber;
+  to: FretNumber;
+  marks: readonly RiffMark[];
+  /** The scale on the rest of the neck. */
+  elsewhere: readonly JamSpot[];
+  /** Where the piece is played, each place once. */
+  places: readonly JamSpot[];
+  /** The same in words. */
+  words: string;
+}
+
+/** How far a short piece is at this moment: along its tab, from 0 to 1, and the numbers of the places that sound and that come next. */
+export interface RiffNow {
+  x: number;
+  now: readonly number[];
+  next: readonly number[];
+}
+
+/** One lick by itself, or a blues with licks in it. */
+export type LicksPage = "one" | "solo";
+/** After the guitar: with it each time, or the guitar and the player in turns. */
+export type LickAfter = "along" | "turns";
+
+export interface LicksState {
+  playing: "no" | "loading" | "yes";
+  /** Why it does not play. */
+  problem: string | null;
+  page: LicksPage;
+  /** What is played: "Bend and fall in A", "Solo in A". */
+  title: string;
+  tonic: NoteName;
+  tonics: readonly { note: NoteName; label: string; on: boolean }[];
+  levels: readonly Option<LickLevel>[];
+  level: LickLevel;
+  /** The licks of that level; `on` is the one that is shown. */
+  cards: readonly { id: string; name: string; why: string; /** Its notes, along the lick from 0 to 1 and by their strings in box 1: a small picture of it. */ dots: readonly { x: number; string: StringNumber }[]; on: boolean }[];
+  /** The lick that is shown; `null` in a part that is the player's. */
+  lick: { id: string; name: string; why: string } | null;
+  places: readonly Option<LickPlace>[];
+  place: LickPlace;
+  after: LickAfter;
+  names: JamNames;
+  tempo: number;
+  /** Beats until it starts, while it counts in. */
+  count: number | null;
+  /** Whose turn it is and in how many beats it changes, where there are turns. */
+  turn: { who: JamWho; beats: number } | null;
+  /** The blues: its parts of two bars, each with a lick or the player's own. `now` is the one that sounds. */
+  parts: readonly { bars: string; chords: string; lick: string | null; chosen: boolean; now: boolean }[];
+  /** The band plays under the solo, rather than a click. */
+  band: boolean;
+  /** "Bend and fall, frets 5 to 8". */
+  heading: string;
+  neck: RiffNeck;
+  /** `null` in a part that is the player's. */
+  tab: TabRibbonVM | null;
+  /** The strings are not tuned as far apart as these shapes need: a usual guitar is shown. */
+  otherGuitar: boolean;
+  /** What is set up here is among the saved practice. */
+  saved: boolean;
+}
+
+export interface LicksCommands {
+  start(): Promise<void>;
+  pause(): void;
+  setPage(page: LicksPage): void;
+  setLevel(level: LickLevel): void;
+  /** Shows a lick; in a solo it goes into the chosen part. */
+  setLick(id: string): void;
+  setKey(tonic: NoteName): void;
+  setPlace(place: LickPlace): void;
+  setAfter(after: LickAfter): void;
+  setNames(names: JamNames): void;
+  /** 40 to 200. */
+  setTempo(bpm: number): void;
+  setBand(on: boolean): void;
+  /** Chooses a part of the solo; one that plays goes on from there. */
+  toPart(index: number): void;
+  /** Takes the lick out of the chosen part. */
+  leavePart(): void;
+  /** Opens the band in the same key, with its guitar on this lick and the player in turns. */
+  jamWithIt(): void;
+  /** Keeps it with the saved practice. */
+  save(): Outcome;
+}
+
+export type LicksFacade = Facade<LicksState, LicksCommands> & { now(): RiffNow };
+
+/** One exercise by itself, or one of each kind in a row. */
+export type TechniquePage = "one" | "row";
+
+/** What the bend that is heard is like. */
+export type BendSays = "low" | "right" | "high";
+
+export interface TechniqueState {
+  playing: "no" | "loading" | "yes";
+  problem: string | null;
+  page: TechniquePage;
+  title: string;
+  kinds: readonly { kind: ExerciseKind; exercises: readonly { id: string; name: string; best: number | null; on: boolean }[] }[];
+  exercise: { id: string; name: string; kind: ExerciseKind; why: string };
+  /** The fret the hand starts at, and the ones it can. */
+  fret: FretNumber;
+  frets: readonly FretNumber[];
+  names: "fingers" | "notes";
+  tempo: number;
+  /** The fastest it was clean, and a speed worth reaching. */
+  best: number | null;
+  goal: number;
+  count: number | null;
+  heading: string;
+  neck: RiffNeck;
+  tab: TabRibbonVM;
+  /** The strokes of the pick over the tab. */
+  strokes: readonly { x: number; down: boolean }[] | null;
+  /** For a bend: whether the guitar is listened to, and what was heard of the last one. */
+  bend: { mic: TunerState["mic"]; /** Half steps up to the note. */ steps: 1 | 2; says: BendSays | null } | null;
+  /** The exercises in a row. */
+  row: {
+    minutes: number;
+    lengths: readonly number[];
+    items: readonly { id: string; name: string; kind: ExerciseKind; tempo: number; on: boolean; done: boolean }[];
+    /** Seconds left of the one that plays, and of all of them. */
+    left: number;
+    total: number;
+    /** All of them were played. */
+    done: boolean;
+  };
+  otherGuitar: boolean;
+}
+
+export interface TechniqueCommands {
+  start(): Promise<void>;
+  pause(): void;
+  setPage(page: TechniquePage): void;
+  /** Shows an exercise; in a row it goes on with that one. */
+  setExercise(id: string): void;
+  setFret(fret: FretNumber): void;
+  setNames(names: TechniqueState["names"]): void;
+  setTempo(bpm: number): void;
+  /** It was clean at this tempo: that is kept, and it goes on a little faster. */
+  clean(): void;
+  /** It was not: it goes on slower. */
+  messy(): void;
+  setMinutes(minutes: number): void;
+  /** Other exercises for the row. */
+  swap(): void;
+  /** Turns the microphone on to hear a bend. */
+  listen(): Promise<void>;
+  deaf(): void;
+}
+
+export type TechniqueFacade = Facade<TechniqueState, TechniqueCommands> & {
+  now(): RiffNow;
+  /** How far the string is bent at this moment, in half steps from the note that is fretted; `null` while none is heard. */
+  bent(): number | null;
+};
+
 /** Everything a screen may touch. */
 export interface ScreenSession {
   readonly play: PlayFacade;
@@ -1757,6 +1939,8 @@ export interface ScreenSession {
   readonly shell: ShellFacade;
   readonly tuner: TunerFacade;
   readonly jam: JamFacade;
+  readonly licks: LicksFacade;
+  readonly technique: TechniqueFacade;
 }
 
 /** The session as the app frame holds it. */

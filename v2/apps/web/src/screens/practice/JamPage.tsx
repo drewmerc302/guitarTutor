@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { Button, ChoiceButton, Go, inertWhen, Rail, useDensity } from "../../design";
 import { LANDING_LINE, landingDash, SOLO_RING, useReducedMotion } from "../../neck";
 import { FASTEST_JAM, SLOWEST_JAM, useCommands, useJam, useJamNow, type JamLand, type JamNames, type JamPart, type JamShow } from "../../session";
 import { Chip, RadioChips } from "../explore";
 import { JamNeck } from "./JamNeck";
+import { OneOf, Tempo } from "./PlayParts";
 import { SaidProvider, StatusLine, useSay } from "./Status";
 import { PageHead } from "./TopicHead";
 import { useColumn, useThin } from "./useWidth";
@@ -12,8 +13,6 @@ import "../explore/explore.css";
 import "./practice.css";
 import "./jam.css";
 
-const MINUS = "\u2212";
-const STEP = 5;
 const BEATS = [0, 1, 2, 3] as const;
 /** The line round a landing closes over the last bar before the change. */
 const CLOSES_OVER = 4;
@@ -154,99 +153,29 @@ function Transport({ toggle }: { readonly toggle: () => void }): ReactNode {
       <Button data-part="back" {...inertWhen(top && playing === "no", jam.backToStart)}>
         Back to start
       </Button>
-      <Tempo />
+      <JamTempo />
     </section>
   );
 }
 
-function Tempo(): ReactNode {
+function JamTempo(): ReactNode {
   const tempo = useJam((s) => s.tempo);
   const { jam } = useCommands();
-  const say = useSay();
-  const range = useId();
-  const [draft, setDraft] = useState<string | null>(null);
-  /** Escape leaves the box without what was typed. */
-  const dropped = useRef(false);
-  const set = (bpm: number): void => {
-    const next = Math.min(FASTEST_JAM, Math.max(SLOWEST_JAM, bpm));
-    jam.setTempo(next);
-    say(`${next === bpm ? "" : `${String(bpm)} is too ${bpm > next ? "fast" : "slow"}. `}Tempo ${bpmWords(next)}`);
-  };
-  const commit = (): void => {
-    const typed = draft === null || dropped.current ? "" : draft.trim();
-    dropped.current = false;
-    setDraft(null);
-    if (typed !== "" && Number(typed) !== tempo) set(Number(typed));
-  };
-  return (
-    <div className="practice-tempo-control" role="group" aria-label="Tempo">
-      <Button aria-label={`${MINUS}5 bpm slower`} {...inertWhen(tempo <= SLOWEST_JAM, () => jam.setTempo(tempo - STEP))}>{`${MINUS}5`}</Button>
-      <label className="practice-tempo-field">
-        <input
-          className="op-input practice-tempo-input"
-          data-control="field"
-          data-part="tempo"
-          type="text"
-          inputMode="numeric"
-          autoComplete="off"
-          aria-label="Tempo in beats per minute"
-          aria-describedby={range}
-          value={draft ?? String(tempo)}
-          onFocus={(e) => {
-            e.currentTarget.select();
-            setDraft(String(tempo));
-          }}
-          onChange={(e) => setDraft(e.target.value.replace(/\D/g, "").slice(0, 3))}
-          onBlur={commit}
-          onKeyDown={(e) => {
-            if (e.key !== "Enter" && e.key !== "Escape") return;
-            e.preventDefault();
-            dropped.current = e.key === "Escape";
-            e.currentTarget.blur();
-          }}
-        />
-        <span className="practice-bpm">bpm</span>
-      </label>
-      <Button aria-label="+5 bpm faster" {...inertWhen(tempo >= FASTEST_JAM, () => jam.setTempo(tempo + STEP))}>
-        +5
-      </Button>
-      <span className="op-hidden" id={range}>
-        {`${String(SLOWEST_JAM)} to ${String(FASTEST_JAM)} beats per minute`}
-      </span>
-    </div>
-  );
+  return <Tempo tempo={tempo} slowest={SLOWEST_JAM} fastest={FASTEST_JAM} onChange={jam.setTempo} />;
 }
 
 /** Whose turn it is where solos are traded, and how long until the other's. */
 function Turn(): ReactNode {
   const turn = useJam((s) => s.turn);
+  const lick = useJam((s) => s.lick);
   if (turn === null) return null;
   const yours = turn.who === "you";
   return (
     <p className="jam-turn" data-part="turn" data-who={turn.who}>
       <strong>{yours ? "Your turn" : "Listen"}</strong>
-      <span className="jam-turn-line">{yours ? "Answer with a solo of your own." : "The ring on the neck is the note that sounds."}</span>
+      <span className="jam-turn-line">{yours ? "Answer with a solo of your own." : lick === null ? "The ring on the neck is the note that sounds." : `${lick}: the ring on the neck is the note that sounds.`}</span>
       <span className="jam-turn-count" aria-hidden="true">{`${yours ? "Listen" : "Your turn"} in ${String(turn.beats)}`}</span>
     </p>
-  );
-}
-
-/** One choice of a few, as chips under its name. */
-function OneOf<T extends string>({ name, options, value, onChange, children }: { readonly name: string; readonly options: readonly { value: T; label: string }[]; readonly value: T; onChange(value: T): void; readonly children?: ReactNode }): ReactNode {
-  return (
-    <div className="jam-choice">
-      <p className="explore-legend" aria-hidden="true">
-        {name}
-      </p>
-      <RadioChips label={name} className="jam-chips">
-        {options.map((o) => (
-          <Chip key={o.value} on={o.value === value} onClick={() => onChange(o.value)}>
-            {o.label}
-          </Chip>
-        ))}
-      </RadioChips>
-      {children}
-    </div>
   );
 }
 
@@ -310,6 +239,7 @@ function Setup(): ReactNode {
   const progressions = useJam((s) => s.progressions);
   const progression = useJam((s) => s.progression);
   const solos = useJam((s) => s.solos);
+  const lick = useJam((s) => s.lick);
   const { jam } = useCommands();
   return (
     <div className="jam-setup" id={SETUP} role="group" aria-label="The style, the key and the chords">
@@ -321,6 +251,7 @@ function Setup(): ReactNode {
             </Chip>
           ))}
         </RadioChips>
+        {lick === null ? null : <Button onClick={jam.dropLick}>{`Stop playing \u201c${lick}\u201d`}</Button>}
       </OneOf>
       <div className="jam-choice">
         <p className="explore-legend" aria-hidden="true">

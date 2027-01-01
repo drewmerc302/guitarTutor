@@ -253,6 +253,8 @@ export interface Practice extends PracticeFacade {
   logSong(id: string, title: string, minutes: number, bpm: number): void;
   /** The same for the band of the Jam page. */
   logJam(title: string, minutes: number, bpm: number): void;
+  logLick(title: string, minutes: number, bpm: number): void;
+  logTechnique(title: string, minutes: number, bpm: number): void;
   /** A song was taken out of the library. */
   songGone(id: string): void;
   /** Reads again what the device keeps of the drills and the history, after a saved copy was put in their place. The page stays as it is. */
@@ -1845,6 +1847,8 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
 
   const logSong = (id: string, title: string, minutes: number, bpm: number): void => logMinutes(songDrill(id), title, "Songs", minutes, bpm);
   const logJam = (title: string, minutes: number, bpm: number): void => logMinutes(`jam:${title}`, title, "Jam", minutes, bpm);
+  const logLick = (title: string, minutes: number, bpm: number): void => logMinutes(`lick:${title}`, title, "Licks", minutes, bpm);
+  const logTechnique = (title: string, minutes: number, bpm: number): void => logMinutes(`technique:${title}`, title, "Technique", minutes, bpm);
 
   function logMinutes(drill: string, title: string, focus: string, minutes: number, bpm: number): void {
     const date = core.today();
@@ -2949,6 +2953,8 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
     openExercise,
     logSong,
     logJam,
+    logLick,
+    logTechnique,
     songGone(id) {
       if (lastSong === id) lastSong = null;
       if (strumSong !== id) return;

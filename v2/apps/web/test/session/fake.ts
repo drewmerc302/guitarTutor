@@ -72,6 +72,8 @@ const ASYNC: { [S in ScreenName]: Record<AsyncKeys<CommandsOf<S>>, true> } = {
   shell: { saveCopy: true, checkCopy: true, loadCopy: true, undoToast: true },
   tuner: { listen: true },
   jam: { start: true },
+  licks: { start: true },
+  technique: { start: true, listen: true },
 };
 
 export async function fakeSession({ state = {}, results = {}, from }: FakeOptions = {}): Promise<FakeSession> {
@@ -133,6 +135,8 @@ export async function fakeSession({ state = {}, results = {}, from }: FakeOption
       shell: fake("shell", base.shell),
       tuner: fake("tuner", base.tuner),
       jam: fake("jam", base.jam),
+      licks: fake("licks", base.licks),
+      technique: fake("technique", base.technique),
     },
     calls,
     set: (screen, patch) => setters.get(screen)?.(patch),

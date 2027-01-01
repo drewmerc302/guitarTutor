@@ -116,7 +116,7 @@ test("leaving the page stops the band", async ({ page }) => {
   await go(page, "Start the band").click();
   await expect(go(page, "Pause the band")).toBeVisible({ timeout: 20_000 });
   await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Practice" }).click();
-  await expect(page.locator(".hub-card")).toHaveCount(9);
+  await expect(page.locator(".hub-card")).toHaveCount(11);
   expect(await withSession(page, (s) => s.jam.getState().playing)).toBe("no");
 });
 

@@ -5,6 +5,9 @@ import type {
   ExploreCommands,
   Facade,
   JamCommands,
+  LicksCommands,
+  RiffNow,
+  TechniqueCommands,
   LibraryCommands,
   PlayCommands,
   PlayFrame,
@@ -43,6 +46,8 @@ export interface AllCommands {
   readonly shell: ShellCommands;
   readonly tuner: TunerCommands;
   readonly jam: JamCommands;
+  readonly licks: LicksCommands;
+  readonly technique: TechniqueCommands;
 }
 
 const SessionContext = createContext<ScreenSession | null>(null);
@@ -111,6 +116,15 @@ export const useTuner = facadeHook((s) => s.tuner);
 /** The band to play over. */
 export const useJam = facadeHook((s) => s.jam);
 
+/** One lick, or a solo from them. */
+export const useLicks = facadeHook((s) => s.licks);
+/** Exercises for the hands. */
+export const useTechnique = facadeHook((s) => s.technique);
+/** Where a lick or an exercise is at this moment, and how far a string is bent; to be asked with every frame, they render nothing. */
+export const useLicksNow = (): (() => RiffNow) => useSession().licks.now;
+export const useTechniqueNow = (): (() => RiffNow) => useSession().technique.now;
+export const useBent = (): (() => number | null) => useSession().technique.bent;
+
 /** Where the band is at this moment, to be asked with every frame: it renders nothing. */
 export const useJamNow = (): (() => { round: number; left: number; solo: number | null }) => useSession().jam.now;
 
@@ -145,8 +159,8 @@ export function useCommands(): AllCommands {
   const session = useSession();
   let commands = commandsOf.get(session);
   if (commands === undefined) {
-    const { play, explore, practice, library, shell, tuner, jam } = session;
-    commands = { play: play.commands, explore: explore.commands, practice: practice.commands, library: library.commands, shell: shell.commands, tuner: tuner.commands, jam: jam.commands };
+    const { play, explore, practice, library, shell, tuner, jam, licks, technique } = session;
+    commands = { play: play.commands, explore: explore.commands, practice: practice.commands, library: library.commands, shell: shell.commands, tuner: tuner.commands, jam: jam.commands, licks: licks.commands, technique: technique.commands };
     commandsOf.set(session, commands);
   }
   return commands;

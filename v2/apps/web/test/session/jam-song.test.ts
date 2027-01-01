@@ -145,7 +145,7 @@ describe("the bridge", () => {
           if (n.player === "drums") return;
           const chord = song.chords[Math.floor(n.at / 4)]!.tones.map((t) => t.pitch);
           const fits = new Set([...chord, ...inKey, ...(song.key.mode === "ionian" ? [2, 9].map((s) => (chord[0]! + s) % 12) : [])]);
-          for (const midi of "midis" in n ? n.midis : [n.midi]) {
+          for (const midi of "midis" in n ? n.midis : "midi" in n ? [n.midi] : []) {
             const [low, high] = RANGES[n.player]!;
             expect(midi >= low && midi <= high, `${what}: ${String(midi)}`).toBe(true);
             if (n.player !== "bass") expect(fits.has(midi % 12), `${what}: ${String(midi)}`).toBe(true);
@@ -315,7 +315,7 @@ describe("the neck that follows the chords", () => {
 
 describe("what the band plays", () => {
   const RANGES: Readonly<Record<string, readonly [number, number]>> = { bass: [26, 43], keys: [36, 84], picked: [36, 76], pad: [48, 84], crunch: [36, 64] };
-  const midis = (n: BandNote): readonly number[] => (n.player === "drums" ? [] : "midis" in n ? n.midis : [n.midi]);
+  const midis = (n: BandNote): readonly number[] => ("midis" in n ? n.midis : "midi" in n ? [n.midi] : []);
 
   it("is in the key, in the range of each instrument, in order and inside its round, in every key", () => {
     for (const { name, song } of SONGS) {

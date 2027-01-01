@@ -3,7 +3,7 @@
  * meanwhile. It plans what sounds a little ahead on the clock of the audio, and says where it is by what is heard.
  */
 
-import type { ChordSymbol, Instrument, Key, NoteName } from "@gt/contracts";
+import type { ChordSymbol, Instrument, Key, NoteName, PitchClass } from "@gt/contracts";
 import { neckVM } from "@gt/viewmodels";
 import { MAX_LATE_SECONDS, visualAudioTime, type Band, type BandNote } from "../audio";
 import { HIDDEN_LOOKAHEAD_SECONDS, LOOKAHEAD_SECONDS, SCHEDULER_TICK_MS, START_LEAD_SECONDS } from "../transport";
@@ -16,7 +16,9 @@ import { SHUFFLE, SHUFFLE_AGAIN, shuffleRound } from "./jamShuffle";
 import { soloOf, TRADES, type SoloNote } from "./jamSolo";
 import { JAM_FRETS, isMinorKey, jamBoxes, jamBoxNear, jamBridge, jamPicture, jamProgressions, jamSong, type JamBox, type JamChord, type JamSong } from "./jamSong";
 import { FIRST_KEY, readJson, readKey } from "./keys";
+import { LICK_BEATS, lickById, lickNotes, placesFor, type Lick } from "./lickBook";
 import { noteText, rootRow, usualRoot } from "./music";
+import { fretsOf, guitarFor, inSwing, leadOf, type RiffNote } from "./riff";
 import { createMemo, createView, type View } from "./store";
 import type { JamCommands, JamFacade, JamNeckState, JamPart, JamSpot, JamState, JamStyle, JamWho } from "./types";
 import { pc } from "@gt/theory";
@@ -66,6 +68,8 @@ interface Choice {
   key: Key;
   progression: string;
   solos: boolean;
+  /** The lick of the band's guitar; `null` for solos of its own. */
+  lick: string | null;
   tempo: number;
   parts: Readonly<Record<JamPart, boolean>>;
   show: JamState["show"];
@@ -92,6 +96,7 @@ function readChoice(text: string | null): Choice {
     key: keyOf(key.tonic, minor),
     progression: one(had.progression, jamProgressions(style, minor).map((p) => p.value)),
     solos: had.solos === true,
+    lick: lickById(had.lick)?.id ?? null,
     tempo: typeof had.tempo === "number" && Number.isFinite(had.tempo) ? clampTempo(had.tempo) : STYLES[style].tempo,
     parts: { drums: parts.drums !== false, bass: parts.bass !== false, keys: parts.keys !== false, guitars: parts.guitars !== false },
     show: one(had.show, ["scale", "triads"]),
@@ -119,6 +124,9 @@ interface Round {
   solosBefore: number;
 }
 
+/** A note of the lick the guitar of the band plays in place of a solo. */
+type LickNote = RiffNote & { slid: false; lands: boolean; lick: true };
+
 /** The band while it plays. All beats are counted from the top, on and on. */
 interface Run {
   band: Band;
@@ -135,7 +143,11 @@ interface Run {
   since: number;
 }
 
-export type Jam = View<JamState, JamCommands> & JamFacade;
+export type Jam = View<JamState, JamCommands> &
+  JamFacade & {
+    /** Trades a blues in a key, with a lick for the guitar of the band. */
+    withLick(id: string, tonic: NoteName): void;
+  };
 
 export interface JamDeps {
   /** Stops whatever else sounds. */
@@ -237,19 +249,39 @@ export function createJam(core: Core, { quiet, log }: JamDeps): Jam {
     return box === undefined ? undefined : memo("hand in the bridge", [inst, boxes, box], () => jamBoxNear(inst, boxes, box));
   }
 
+  /** The lick of the band's guitar, where the strings have its shapes. */
+  function lickNow(): Lick | undefined {
+    const inst = core.instrument();
+    return choice.solos && inst.capo === 0 && guitarFor(inst).own ? lickById(choice.lick) : undefined;
+  }
+
+  /** That lick over and over in a turn, in the place that is nearest to the hand. */
+  function lickIn(lick: Lick, inst: Instrument, { key, scale }: JamSong, box: JamBox, beats: number): LickNote[] {
+    // The licks are minor: in a major scale they start from the minor key with the same notes.
+    const root = scale.id === "minor-pentatonic" ? key.tonic : usualRoot(((pc(key.tonic) + 9) % 12) as PitchClass, true).note;
+    const middle = (x: { from: number; to: number }): number => (x.from + x.to) / 2;
+    const near = placesFor(lick)
+      .map((place) => lickNotes(inst, lick, root, place))
+      .sort((a, b) => Math.abs(middle(fretsOf(a)) - middle(box)) - Math.abs(middle(fretsOf(b)) - middle(box)))[0];
+    const notes = choice.style === "shuffle" ? inSwing(near ?? []) : (near ?? []);
+    return Array.from({ length: Math.floor(beats / LICK_BEATS) }, (_, i) => notes.map((note) => ({ ...note, at: note.at + i * LICK_BEATS, slid: false as const, lands: note.at === 0, lick: true as const }))).flat();
+  }
+
   /** What the guitar of the band plays in each of its turns of the n-th round, in beats of the round. */
-  function solosOf(n: number): readonly (readonly SoloNote[])[] {
+  function solosOf(n: number): readonly (readonly (SoloNote | LickNote)[])[] {
     const round = roundAt(n);
     if (!round.turns.includes("band")) return NO_SOLOS;
     const inst = core.instrument();
     const hand = handAt(inst, n);
     if (hand === undefined) return NO_SOLOS;
     const { box } = hand;
-    return memo(`solo ${String(roundOf(n))}`, [round, inst, box.from, box.to, choice.land], () => {
+    const lick = lickNow();
+    return memo(`solo ${String(roundOf(n))}`, [round, inst, box.from, box.to, choice.land, lick], () => {
       const bars = round.song.chords.length / round.turns.length;
       let phrase = round.solosBefore;
       return round.turns.map((who, i) => {
         const chords = round.song.chords.slice(i * bars, (i + 1) * bars);
+        if (who === "band" && lick !== undefined) return lickIn(lick, inst, round.song, box, bars * BEATS_TO_A_BAR).map((s) => ({ ...s, at: s.at + i * bars * BEATS_TO_A_BAR }));
         return who === "you" ? [] : soloOf(choice.style, phrase++, inst, box, chords, choice.land).map((s) => ({ ...s, at: s.at + i * bars * BEATS_TO_A_BAR }));
       });
     });
@@ -266,7 +298,9 @@ export function createJam(core: Core, { quiet, log }: JamDeps): Jam {
       const all = solos.flat();
       // On the strings of a bass it is played where they are, and heard as high as a guitar.
       const up = 12 * Math.max(0, Math.ceil((SOLO_LOWEST - Math.min(...all.map((s) => s.midi))) / 12));
-      const lead = all.map(({ at, beats, midi, slid, lands }): BandNote => ({ player: "lead", at, midi: midi + up, beats, slid, level: SOLO_LEVELS[lands ? 1 : 0] }));
+      const lead = all.map((s): BandNote =>
+        "lick" in s ? leadOf(s, { level: SOLO_LEVELS[1] }) : { player: "lead", at: s.at, midi: s.midi + up, beats: s.beats, slid: s.slid, level: SOLO_LEVELS[s.lands ? 1 : 0] },
+      );
       return [...band, ...lead].sort((a, b) => a.at - b.at);
     });
   }
@@ -426,6 +460,9 @@ export function createJam(core: Core, { quiet, log }: JamDeps): Jam {
         keep({ solos: on });
       });
     },
+    dropLick() {
+      over(() => keep({ lick: null }));
+    },
     setKey(tonic, minor) {
       const was = isMinorKey(choice.key);
       // From minor to major the key stays on its note, by the name it has there.
@@ -570,6 +607,7 @@ export function createJam(core: Core, { quiet, log }: JamDeps): Jam {
       progressions: memo("progressions", [choice.style, minor], () => jamProgressions(choice.style, minor)),
       progression: choice.progression,
       solos: choice.solos,
+      lick: lickNow()?.name ?? null,
       turn: memo("turn", [who, inRound], () => (who === undefined ? null : { who, beats: turnBeats - (inRound % turnBeats) })),
       tempo: choice.tempo,
       parts: choice.parts,
@@ -599,6 +637,14 @@ export function createJam(core: Core, { quiet, log }: JamDeps): Jam {
 
   return {
     ...view,
+    withLick(lick, tonic) {
+      movesFrom = 0;
+      inBridge = undefined;
+      over(() => {
+        stands = 0;
+        keep({ style: "shuffle", solos: true, lick, key: keyOf(tonic, false), progression: jamProgressions("shuffle", false)[0]?.value ?? "", ...(choice.style === "shuffle" ? {} : { tempo: STYLES.shuffle.tempo }) });
+      });
+    },
     now() {
       const { next, neck, turn, at } = view.getState();
       const beat = beatNow();

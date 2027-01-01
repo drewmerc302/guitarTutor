@@ -2496,6 +2496,10 @@
   list-style: none;
 }
 
+.op .hub-cards[data-count="6"] {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+}
+
 .op .hub-cards > li {
   display: grid;
 }
@@ -2555,6 +2559,10 @@
   white-space: nowrap;
 }
 
+.op .hub-clear {
+  fill: var(--op-tint);
+}
+
 .op .hub-shade {
   fill: var(--op-quiet);
 }
@@ -2594,20 +2602,17 @@
 }
 
 .op .hub-dot text,
-.op .hub-beat text,
 .op .hub-word {
   fill: var(--op-ink);
   font-family: var(--op-font-display);
   font-weight: 900;
 }
 
-.op .hub-dot[data-root] text,
-.op .hub-beat[data-first] text {
+.op .hub-dot[data-root] text {
   fill: var(--op-paper);
 }
 
-.op .hub-box,
-.op .hub-beat rect {
+.op .hub-box {
   fill: var(--op-paper);
   stroke: var(--op-ink);
   stroke-width: 2.5;
@@ -2617,7 +2622,6 @@
   fill: var(--op-now);
 }
 
-.op .hub-beat[data-first] rect,
 .op .hub-text {
   fill: var(--op-faded);
 }
@@ -3063,21 +3067,21 @@
   }
 }
 
-/* Five cards in a row need about 64 rem; with less they go three and then two to a row, and the page scrolls. */
+/* Five or six cards in a row need about 64 rem; with less they go three and then two to a row, and the page scrolls. */
 @container hub (max-width: 64rem) {
-  .op .hub-cards {
+  .op .hub-cards:is(*, [data-count="6"]) {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
 
 @container hub (max-width: 40rem) {
-  .op .hub-cards {
+  .op .hub-cards:is(*, [data-count="6"]) {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
 @container hub (max-width: 24rem) {
-  .op .hub-cards {
+  .op .hub-cards:is(*, [data-count="6"]) {
     grid-template-columns: minmax(0, 1fr);
   }
 }

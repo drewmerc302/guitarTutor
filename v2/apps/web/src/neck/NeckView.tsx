@@ -790,7 +790,7 @@ export function NeckView({ neck, markers, strings, size: { width, height }, scal
         {follow === undefined ? null : <ScaleDots dots={follow.dots} px={px} />}
         {lens.filter((m) => move === null || m.fret > 0).map((m) => glyph(m))}
         {follow === undefined ? null : <Landings follow={follow} px={px} radius={Math.min(limit, radii.context)} limit={limit} />}
-        {follow?.solo === undefined ? null : <SoloRings places={follow.solo} px={px} radius={Math.min(limit, radii.context)} />}
+        {follow?.solo === undefined ? null : <SoloRings places={follow.solo} px={px} radius={Math.min(limit, radii.context)} next={follow.next} />}
         {path?.map((step, i) => (step.last ? <PickHead key={i} from={px(step.from)} to={px(step.to)} discs={near.map((o) => ({ x: o.x, y: o.y, r: o.reach }))} /> : null))}
       </g>
       {move === null ? null : lens.filter((m) => m.fret === 0).map((m) => glyph(m))}

@@ -1,7 +1,7 @@
 import { useId, type ReactNode } from "react";
 import { Button, TextLink } from "../../design";
 import { safeText } from "../../design/text";
-import { useCommands, useLibrary, usePractice, type BasicsPage } from "../../session";
+import { useCommands, useLibrary, usePractice, type BasicsPage, type PracticePlace } from "../../session";
 import { BasicsPicture, HubPicture, type HubThing } from "./HubPictures";
 import { LastTime } from "./LastTime";
 import { SongBand } from "./SongBand";
@@ -21,10 +21,11 @@ const GROUPS: readonly { name: string; topics: readonly { topic: HubThing; line:
     name: "Dive deeper: master the neck",
     topics: [
       { topic: "chords", line: "Finger any chord, anywhere on the neck, and strum it in 33 patterns, easy to hard." },
-      { topic: "scales", line: "Find the notes of a key and run them up and down. Where solos and fills come from." },
-      { topic: "triads", line: "Three-note chords on three strings. Small shapes that leave room for another guitar." },
+      { topic: "scales", line: "Find the notes of a key and run them up and down. Where solos come from." },
+      { topic: "triads", line: "Three-note chords on three strings. They leave room for another guitar." },
       { topic: "arpeggios", line: "The notes of one chord, one at a time. Makes a solo follow the chords." },
-      { topic: "intervals", line: "How far each note is from the root. Helps you find any note without counting frets." },
+      { topic: "intervals", line: "How far each note is from the root. Find any note without counting frets." },
+      { topic: "technique", line: "Exercises for both hands, from picking to bends, with your best speeds kept." },
     ],
   },
   {
@@ -32,11 +33,14 @@ const GROUPS: readonly { name: string; topics: readonly { topic: HubThing; line:
     topics: [
       { topic: "progressions", line: "Strum common chord changes, like a 12-bar blues. The next chord is always shown." },
       { topic: "jam", line: "Solo over a band. The neck follows the chords and shows the note to land on next." },
+      { topic: "licks", line: "Short phrases to learn in any key, one at a time or put together to a whole solo." },
       { topic: "metronome", line: "Play to a click or drums. Silent bars, a timer, and a tuner that can listen." },
       { topic: "keys", line: "Notes, chords, scales and arpeggios through every key in cycle 4, up the whole neck." },
     ],
   },
 ];
+
+const PLACE_NAMES: Readonly<Record<PracticePlace, string>> = { jam: "Jam", licks: "Licks", technique: "Technique" };
 
 /** What was saved while practicing, a few to open at once, the way to all of it, and to a progression of their own. */
 function Saved(): ReactNode {
@@ -118,9 +122,10 @@ export function Hub(): ReactNode {
       {GROUPS.map(({ name, topics }, i) => (
         <section key={name} className="hub-group" aria-labelledby={`${base}-${String(i)}`}>
           <h2 id={`${base}-${String(i)}`}>{name}</h2>
-          <ul className="hub-cards">
+          <ul className="hub-cards" data-count={topics.length}>
             {topics.map(({ topic, line }) => {
-              const before = topic === "jam" ? undefined : last[topic];
+              const plays = topic === "jam" || topic === "licks" || topic === "technique";
+              const before = plays ? undefined : last[topic];
               return (
                 <li key={topic}>
                   <a
@@ -132,7 +137,7 @@ export function Hub(): ReactNode {
                   >
                     <HubPicture topic={topic} />
                     <span className="hub-card-name" id={`${base}-${topic}`}>
-                      {topic === "jam" ? "Jam" : TOPIC_NAMES[topic]}
+                      {plays ? PLACE_NAMES[topic] : TOPIC_NAMES[topic]}
                     </span>
                     <span className="hub-card-line" id={`${base}-${topic}-line`}>
                       {line}

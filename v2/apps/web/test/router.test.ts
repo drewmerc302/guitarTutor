@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { basicsHash, harnessHash, parseRoute, screenHash, topicHash } from "../src/app/router";
+import { basicsHash, harnessHash, parseRoute, placeHash, screenHash, topicHash } from "../src/app/router";
 
 describe("parseRoute", () => {
   it.each(["", "#", "#/"])("takes %j for a bare address", (hash) => {
@@ -27,7 +27,7 @@ describe("parseRoute", () => {
     for (const topic of ["scales", "songs", "keys"] as const) expect(parseRoute(topicHash(topic))).toEqual({ kind: "screen", screen: "practice", link: undefined, topic });
     expect(parseRoute("#/play/scales").kind).toBe("not-found");
     expect(parseRoute("#/progress")).toEqual({ kind: "screen", screen: "practice", link: undefined, progress: true });
-    expect(parseRoute("#/practice/jam")).toEqual({ kind: "screen", screen: "practice", link: undefined, jam: true });
+    for (const plays of ["jam", "licks", "technique"] as const) expect(parseRoute(placeHash(plays))).toEqual({ kind: "screen", screen: "practice", link: undefined, plays });
     expect(parseRoute("#/practice/scale")).toEqual({ kind: "screen", screen: "practice", link: "scale" });
   });
 

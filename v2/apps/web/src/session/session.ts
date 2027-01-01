@@ -11,6 +11,8 @@ import { FIRST_TEMPO, createPractice, type Practice } from "./practice";
 import { createShell } from "./shell";
 import { createTuner } from "./tuner";
 import { createJam } from "./jam";
+import { createLicks } from "./licks";
+import { createTechnique } from "./technique";
 import type { Place, Screen, ScreenSession, Session } from "./types";
 
 const SCREENS: readonly Screen[] = ["play", "practice", "library"];
@@ -34,6 +36,7 @@ export function createSession(deps: SessionDeps): Session {
     openSheet: (id) => practice.openSong(id),
     openProgression: (item, recipe) => practice.openProgression(item, recipe),
     openExercise: (item) => practice.openExercise(item),
+    openLicks: (recipe) => licks.open(recipe),
     onItemChanged(id, names) {
       parts.player?.itemChanged(id, names);
       if (names === null) parts.practice?.songGone(id);
@@ -44,7 +47,7 @@ export function createSession(deps: SessionDeps): Session {
     open: library.open,
     silenceOthers() {
       parts.practice?.silence();
-      jam.commands.pause();
+      quietBand();
     },
     logSong: (id, title, minutes, bpm) => parts.practice?.logSong(id, title, minutes, bpm),
     showWords(id, bar, bpm) {
@@ -58,7 +61,7 @@ export function createSession(deps: SessionDeps): Session {
   parts.player = player;
   const silencePlayer = (): void => {
     player.pause();
-    jam.commands.pause();
+    quietBand();
   };
   const practice = createPractice(core, {
     explorer,
@@ -85,12 +88,12 @@ export function createSession(deps: SessionDeps): Session {
     if (lessons === undefined) {
       const of = createLessons(core, { play: showInPlayer, silencePlayer }, quiet);
       for (const listener of heard) of.practice.subscribe(listener);
-      lessons = { of, screens: { play: player, explore: of.explore, practice: of.practice, tuner: of.tuner, library, shell, jam } };
+      lessons = { of, screens: { play: player, explore: of.explore, practice: of.practice, tuner: of.tuner, library, shell, jam, licks, technique } };
     }
     return lessons;
   };
   const silencePractice = (): void => {
-    jam.commands.pause();
+    quietBand();
     practice.silence();
     explorer.silence();
     lessons?.of.practice.silence();
@@ -102,6 +105,22 @@ export function createSession(deps: SessionDeps): Session {
   };
   const tuner = createTuner(core, quiet);
   const jam = createJam(core, { quiet, log: practice.logJam });
+  const licks = createLicks(core, {
+    quiet,
+    log: practice.logLick,
+    add: library.add,
+    savedAs: library.savedAs,
+    jam(lick, tonic) {
+      jam.withLick(lick, tonic);
+      deps.navigate("practice", "jam");
+    },
+  });
+  const technique = createTechnique(core, { quiet, log: practice.logTechnique });
+  /** What is played with the sounds of the band. */
+  const bands = [jam, licks, technique];
+  const quietBand = (): void => {
+    for (const { commands } of bands) commands.pause();
+  };
 
   library.onStale(practice.refresh);
   library.onStale(player.refresh);
@@ -119,11 +138,11 @@ export function createSession(deps: SessionDeps): Session {
     player,
     practice: {
       reread: practice.reread,
-      playing: () => jam.getState().playing !== "no" || practice.getState().playing !== null || (lessons !== undefined && lessons.of.practice.getState().playing !== null),
+      playing: () => bands.some((b) => b.getState().playing !== "no") || practice.getState().playing !== null || (lessons !== undefined && lessons.of.practice.getState().playing !== null),
       subscribe(listener) {
         heard.add(listener);
         lessons?.of.practice.subscribe(listener);
-        const stops = [practice.subscribe(listener), jam.subscribe(listener)];
+        const stops = [practice, ...bands].map((b) => b.subscribe(listener));
         return () => stops.forEach((stop) => stop());
       },
     },
@@ -198,6 +217,8 @@ export function createSession(deps: SessionDeps): Session {
     shell,
     tuner,
     jam,
+    licks,
+    technique,
     ready,
     left,
     async restore() {
@@ -219,6 +240,7 @@ export function createSession(deps: SessionDeps): Session {
       if (from === "practice") {
         silencePractice();
         tuner.commands.stop();
+        technique.commands.deaf();
         lessons?.of.tuner.commands.stop();
       }
       core.setScreen(screen);
@@ -239,7 +261,8 @@ export function createSession(deps: SessionDeps): Session {
       shell.dispose();
       tuner.commands.stop();
       lessons?.of.tuner.commands.stop();
-      jam.commands.pause();
+      quietBand();
+      technique.commands.deaf();
       practice.dispose();
       lessons?.of.practice.dispose();
       player.dispose();
