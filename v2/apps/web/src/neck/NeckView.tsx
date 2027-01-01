@@ -8,6 +8,7 @@ import { cameraMove, type CameraState } from "./camera";
 import { linkCue, pulseScale } from "./cues";
 import { amountPlace, badgeOffset, durationRadius, FRET_NUMBER_PX, labelLeast, labelPx, markerLimit, markerRadii, nutAt, numberAt, OPEN_BREAK, openAt, openRoom, pickHead, SLIP, soundingRings, soundingRoom, SPACING_USUAL, TIGHT_RING, neckBox, nutLast, shownFretNumbers, stringPoints, stringSpacing, stringWeight, toDrawing, type Disc, type MarkerRadii, type Neighbor, type SoundingRings } from "./layout";
 import type { NeckGridOptions } from "./grid";
+import { Landings, ScaleDots, type NeckFollow } from "./Landing";
 import { markerLook, type MarkerLook, type NeckMode } from "./look";
 import { useReducedMotion } from "./motion";
 import { bendName, neckName } from "./names";
@@ -78,6 +79,8 @@ export interface NeckViewProps {
   bars?: readonly { from: Point; to: Point }[] | undefined;
   /** Explore: the pick order, a dashed line under the markers from note to note; the step marked `last` ends in an arrowhead. For sight only. */
   path?: readonly { from: Point; to: Point; last: boolean }[] | undefined;
+  /** Explore: the neck goes with a song: the rest of its scale, and where to land on the next chord. */
+  follow?: NeckFollow | undefined;
 }
 
 /** Moves text down so that its capitals, 0.8 em high, are centered on its position. */
@@ -172,7 +175,7 @@ interface GlyphProps {
   role: MarkerRole;
   colorKey: MarkerColorKey;
   mode: NeckMode;
-  plain: boolean | "small" | "lit";
+  plain: boolean | "small" | "lit" | "quiet";
   label: string | null;
   trill: boolean;
   technique: Technique | null;
@@ -561,7 +564,7 @@ const LINK_TECHNIQUE: Record<LinkVia, Technique | null> = { hammer: "hammer", pu
 const LENS: ReadonlySet<MarkerKind> = new Set(["context", "visiting", "upcoming"]);
 const BEND: ReadonlySet<MarkerKind> = new Set(["bend-origin", "bend-ghost"]);
 
-export function NeckView({ neck, markers, strings, size: { width, height }, scale = 1, title, mode, fingers = false, openGround = mode !== "explore", nowMs, cut, bends, vibrato, reducedMotion, grid, outline, outlineForm = "outline", nextOutline, plain, small, lit, map, bars, path }: NeckViewProps): ReactNode {
+export function NeckView({ neck, markers, strings, size: { width, height }, scale = 1, title, mode, fingers = false, openGround = mode !== "explore", nowMs, cut, bends, vibrato, reducedMotion, grid, outline, outlineForm = "outline", nextOutline, plain, small, lit, map, bars, path, follow }: NeckViewProps): ReactNode {
   const still = useReducedMotion(reducedMotion);
   const patterns = useId();
   const clip = useId();
@@ -590,7 +593,7 @@ export function NeckView({ neck, markers, strings, size: { width, height }, scal
   const tight = neck.orientation === "horizontal" && spacing < SPACING_USUAL;
   const capped = mode === "explore" && !tight ? undefined : limit;
   const discs = ordered.map((o) => ({ ...place(o), r: Math.min(limit, o.kind === "active" ? radii.active : radii.context) }));
-  const markOf = (m: MarkerVM): boolean | "small" | "lit" => (lit?.has(m.key) === true ? "lit" : plain?.has(m.key) === true || (small?.has(m.key) === true && "small"));
+  const markOf = (m: MarkerVM): GlyphProps["plain"] => (lit?.has(m.key) === true ? "lit" : follow?.quiet.has(m.key) === true ? "quiet" : plain?.has(m.key) === true || (small?.has(m.key) === true && "small"));
   const lookOf = (m: MarkerVM): MarkerLook => markerLook({ kind: m.kind, tier: m.tier, shape: m.shape, role: m.role, colorKey: m.colorKey, plain: markOf(m), fingers }, mode);
   // A sounding note has the room its neighbors leave it: its rings and the paper round them reach into nothing on the next string.
   // A bent note is measured where it rests, so that it keeps its size while it bends over to the next string, and with reduced motion; a vibrato is where it is drawn.
@@ -784,7 +787,9 @@ export function NeckView({ neck, markers, strings, size: { width, height }, scal
             {move.leaving.markers.map((m) => glyph(m, move.place(move.leaving.neck, m.rest)))}
           </g>
         )}
+        {follow === undefined ? null : <ScaleDots dots={follow.dots} px={px} />}
         {lens.filter((m) => move === null || m.fret > 0).map((m) => glyph(m))}
+        {follow === undefined ? null : <Landings follow={follow} px={px} radius={Math.min(limit, radii.context)} limit={limit} />}
         {path?.map((step, i) => (step.last ? <PickHead key={i} from={px(step.from)} to={px(step.to)} discs={near.map((o) => ({ x: o.x, y: o.y, r: o.reach }))} /> : null))}
       </g>
       {move === null ? null : lens.filter((m) => m.fret === 0).map((m) => glyph(m))}

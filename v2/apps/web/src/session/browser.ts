@@ -3,7 +3,7 @@
 import demoText from "../assets/amazing-grace.atex?raw";
 import risingSun from "../assets/house-of-the-rising-sun.cho?raw";
 import { currentLook, keepLook, readLook, setLook } from "../design/theme";
-import { openMicrophone } from "../audio";
+import { createBand, loadKeys, openMicrophone, type KeysSample } from "../audio";
 import { browserRuntimeDeps } from "../transport";
 import type { AudioHost, SessionDeps } from "./deps";
 import { getAudio } from "./host/audioEngine";
@@ -29,6 +29,7 @@ export function browserDeps(address: AddressDeps): SessionDeps {
   let audio: AudioHost | undefined;
   let context: AudioContext | undefined;
   const heard = new Set<() => void>();
+  let piano: Promise<readonly KeysSample[]> | undefined;
   return {
     ...address,
     soundWatch: {
@@ -70,6 +71,16 @@ export function browserDeps(address: AddressDeps): SessionDeps {
         audio = { runtime: browserRuntimeDeps(ctx, sink), resume: () => (ctx.state === "running" ? undefined : ctx.resume()) };
       }
       return audio;
+    },
+    async band() {
+      const { ctx, sink, sounds } = getAudio();
+      // One that failed is asked for again with the next press.
+      piano ??= loadKeys(ctx).catch((error: unknown) => {
+        piano = undefined;
+        throw error;
+      });
+      const [set, keys] = await Promise.all([sounds, piano]);
+      return (options) => createBand(ctx, set, keys, sink.output, options);
     },
     async microphone() {
       const { ctx } = getAudio();

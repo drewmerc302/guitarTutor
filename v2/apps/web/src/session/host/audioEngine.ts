@@ -5,7 +5,7 @@
  * they have loaded; {@link sampleStatus} says which is playing.
  */
 
-import { createSink, loadSampleSet, synthClicks, synthSampleSet, unlockAudio, type Sink } from "../../audio";
+import { createSink, loadSampleSet, synthClicks, synthSampleSet, unlockAudio, type SampleSet, type Sink } from "../../audio";
 import { clickSound } from "../clickSound";
 import { balance, balanceGains } from "../balance";
 import { guitarFinish } from "../guitarFinish";
@@ -14,6 +14,8 @@ import { volume, volumeGain } from "../volume";
 export interface AudioEngine {
   ctx: AudioContext;
   sink: Sink;
+  /** The recorded guitar, bass and drums, or the made ones where they could not be loaded. */
+  sounds: Promise<SampleSet>;
 }
 
 /** Which sounds the sink plays: the synthesized set while the files load, then the files, or the synthesized set for good if they could not be loaded. */
@@ -44,14 +46,15 @@ export function getAudio(): AudioEngine {
   giveFinish();
   guitarFinish.subscribe(giveFinish);
   unlockAudio(ctx);
-  loadSampleSet(ctx)
+  const sounds = loadSampleSet(ctx);
+  sounds
     .then((set) => {
       sink.setBuffers(set);
       setStatus(set.source === "samples" ? "loaded" : "fallback");
       if (set.source !== "samples") console.warn("audio: the recorded guitar could not be loaded, a made one plays", set.reason);
     })
     .catch(() => setStatus("fallback")); // the synthesized set keeps playing
-  engine = { ctx, sink };
+  engine = { ctx, sink, sounds };
   return engine;
 }
 

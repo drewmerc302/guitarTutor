@@ -27,6 +27,7 @@ export const INSTRUMENTS = [
   ".progress-calendar",
   ".practice-turn",
   ".practice-chart",
+  ".jam-chords",
 ] as const;
 
 /** The seven kinds. A readout is information, but a long title that opens in full is one that can be pressed. */

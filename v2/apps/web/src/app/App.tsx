@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, useLayoutEffect, type ReactNode } from "react";
 import { LibraryScreen } from "../screens/library";
 import { PlayScreen } from "../screens/play";
-import { BasicsScreen, PracticeScreen, ProgressPage } from "../screens/practice";
+import { BasicsScreen, JamPage, PracticeScreen, ProgressPage } from "../screens/practice";
 import { SessionProvider, type BasicsPage, type Screen, type Shelf, type Topic } from "../session";
 import { connectPage } from "../session/browser";
 import { NotFound, Shell } from "../shell";
@@ -14,7 +14,7 @@ const Harness = import.meta.env.DEV ? lazy(() => import("../harness").then((m) =
 const ReferenceGallery = import.meta.env.DEV ? lazy(() => import("../reference").then((m) => ({ default: m.ReferenceGallery }))) : null;
 
 /** The three screens in the shell, on the page's session. */
-function ScreenView({ screen, link, topic, own, shelf, progress, basics, song }: { readonly screen: Screen; readonly link: string | undefined; readonly topic: Topic | undefined; readonly own: boolean; readonly shelf: Shelf; readonly progress: boolean; readonly basics: BasicsPage | undefined; readonly song: string | undefined }) {
+function ScreenView({ screen, link, topic, own, shelf, progress, jam, basics, song }: { readonly screen: Screen; readonly link: string | undefined; readonly topic: Topic | undefined; readonly own: boolean; readonly shelf: Shelf; readonly progress: boolean; readonly jam: boolean; readonly basics: BasicsPage | undefined; readonly song: string | undefined }) {
   const session = appSession();
 
   useEffect(() => {
@@ -95,13 +95,13 @@ function ScreenView({ screen, link, topic, own, shelf, progress, basics, song }:
     };
   }, [session, screen, needsSong]);
 
-  const place = progress ? "progress" : basics !== undefined ? `practice/${basics}${song === undefined ? "" : `/${song}`}` : screen === "practice" && link === undefined ? `practice/${topic ?? ""}` : screen === "library" && shelf === "saved" ? "saved" : screen;
+  const place = progress ? "progress" : jam ? "practice/jam" : basics !== undefined ? `practice/${basics}${song === undefined ? "" : `/${song}`}` : screen === "practice" && link === undefined ? `practice/${topic ?? ""}` : screen === "library" && shelf === "saved" ? "saved" : screen;
   useEffect(() => countPage(place), [place]);
 
   return (
     <SessionProvider session={session}>
       <Shell route={screen} place={place}>
-        {progress ? <ProgressPage /> : basics !== undefined ? <Lessons page={basics} song={song} /> : screen === "practice" ? <PracticeScreen {...(link === undefined ? { at: topic ?? null } : {})} /> : screen === "play" ? <PlayScreen /> : <LibraryScreen key={shelf} shelf={shelf} />}
+        {progress ? <ProgressPage /> : jam ? <JamPage /> : basics !== undefined ? <Lessons page={basics} song={song} /> : screen === "practice" ? <PracticeScreen {...(link === undefined ? { at: topic ?? null } : {})} /> : screen === "play" ? <PlayScreen /> : <LibraryScreen key={shelf} shelf={shelf} />}
       </Shell>
     </SessionProvider>
   );
@@ -155,7 +155,7 @@ export function App() {
     case "bare":
       return <Reopen />;
     case "screen":
-      return <ScreenView screen={route.screen} link={route.link} topic={route.topic} own={route.own ?? false} shelf={route.shelf ?? "songs"} progress={route.progress ?? false} basics={route.basics} song={route.song} />;
+      return <ScreenView screen={route.screen} link={route.link} topic={route.topic} own={route.own ?? false} shelf={route.shelf ?? "songs"} progress={route.progress ?? false} jam={route.jam ?? false} basics={route.basics} song={route.song} />;
     case "harness":
       return Harness === null ? (
         <NotFound path="#/harness" />

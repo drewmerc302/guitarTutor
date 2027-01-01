@@ -283,6 +283,22 @@ test.describe("audio sink", { tag: "@slow" }, () => {
     expect(r.fillsOff).toBeLessThan(0.001);
   });
 
+  test("jam: a full chorus of the band is under full scale on both sides, every player is in it, and nobody plays when all are off", async ({ page }) => {
+    const r = await call(page, "jamReport");
+    console.log(`jam: ${JSON.stringify(r.all)}`);
+    for (const side of r.all) {
+      expect(side.finite).toBe(true);
+      expect(side.peak).toBeLessThan(1);
+      // The limiter is for the odd peak: a band that leans on it sounds crushed.
+      expect(side.bent).toBeLessThan(0.001);
+      expect(side.rms).toBeGreaterThan(0.05);
+    }
+    const [left, right] = r.all.map((s) => s.rms) as [number, number];
+    expect(Math.abs(20 * Math.log10(left / right))).toBeLessThan(2);
+    for (const [player, sides] of Object.entries(r.alone)) expect(Math.max(...sides.map((s) => s.rms)), player).toBeGreaterThan(0.01);
+    for (const side of r.nobody) expect(side.peak).toBeLessThan(1e-4);
+  });
+
   test("hostile events: NaN, Infinity, velocity 5 and MIDI 1e9 in any numeric field neither throw nor abort the rest of the batch", async ({
     page,
   }) => {

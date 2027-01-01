@@ -71,6 +71,7 @@ const ASYNC: { [S in ScreenName]: Record<AsyncKeys<CommandsOf<S>>, true> } = {
   library: { openItem: true, deleteItem: true, deleteItems: true, findSame: true, fingerprints: true, restoreItem: true, forgetDeleted: true, bringBackDemo: true, renameItem: true, renameItems: true, exportItem: true, importFile: true, acceptImport: true },
   shell: { saveCopy: true, checkCopy: true, loadCopy: true, undoToast: true },
   tuner: { listen: true },
+  jam: { start: true },
 };
 
 export async function fakeSession({ state = {}, results = {}, from }: FakeOptions = {}): Promise<FakeSession> {
@@ -131,6 +132,7 @@ export async function fakeSession({ state = {}, results = {}, from }: FakeOption
       library: fake("library", base.library),
       shell: fake("shell", base.shell),
       tuner: fake("tuner", base.tuner),
+      jam: fake("jam", base.jam),
     },
     calls,
     set: (screen, patch) => setters.get(screen)?.(patch),

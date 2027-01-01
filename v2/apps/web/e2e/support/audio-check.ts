@@ -43,11 +43,16 @@ import {
   MAX_NOTE_SECONDS,
   RELEASE_SECONDS,
   STRUM_SPREAD_SECONDS,
+  createBand,
   createSink,
+  loadKeys,
   loadSampleSet,
+  type BandPart,
   type SampleSet,
   type Sink,
 } from "../../src/audio";
+import { LIMITER_KNEE } from "../../src/audio/sink";
+import { BALLAD, BEATS_TO_A_BAR, balladRound } from "../../src/session/jamBallad";
 
 /** Render rate of every check. */
 const SR = 48000;
@@ -1414,6 +1419,29 @@ export async function denseReport() {
     if (a >= 1) atFullScale++;
   }
   return { source, events: events.length, voices: [...voices].sort(), seconds, peak, peakDb: 20 * Math.log10(peak), atFullScale, finite, fills: fills.length, fillsOn, fillsOff };
+}
+
+/** A chorus of the ballad of the Jam page in A minor: its peak and loudness on each side at full volume, and how much of it the limiter bends, whole and with one player at a time. */
+export async function jamReport() {
+  const bpm = 120;
+  const key: Key = { tonic: { letter: "A", accidental: 0 }, mode: "aeolian" };
+  const chords = ["Am", "F", "C", "G"].map((name) => must(parseChord(name), name));
+  const notes = balladRound(chords, key, BALLAD.findIndex((r) => r.name === "Chorus") + 1);
+  const seconds = (chords.length * BEATS_TO_A_BAR * 60) / bpm;
+  const set = await sampleSet(false);
+  const heard = async (...players: BandPart[]) => {
+    const ctx = new OfflineAudioContext({ numberOfChannels: 2, length: Math.ceil((LEAD + seconds) * SR), sampleRate: SR });
+    const on = (part: BandPart): boolean => players.includes(part);
+    const band = createBand(ctx, set, await loadKeys(ctx), createSink(ctx, set, { gain: 1 }).output, { bpm, parts: { drums: on("drums"), bass: on("bass"), keys: on("keys"), guitars: on("guitars") } });
+    band.play(notes, LEAD);
+    const buffer = await ctx.startRendering();
+    return [0, 1].map((side) => {
+      const pcm = buffer.getChannelData(side);
+      return { peak: pcm.reduce((m, v) => Math.max(m, Math.abs(v)), 0), rms: Math.sqrt(pcm.reduce((m, v) => m + v * v, 0) / pcm.length), bent: pcm.reduce((n, v) => n + (Math.abs(v) > LIMITER_KNEE ? 1 : 0), 0) / pcm.length, finite: pcm.every(Number.isFinite) };
+    });
+  };
+  const [all, drums, bass, keys, guitars, nobody] = await Promise.all([heard("drums", "bass", "keys", "guitars"), heard("drums"), heard("bass"), heard("keys"), heard("guitars"), heard()]);
+  return { all, alone: { drums, bass, keys, guitars }, nobody };
 }
 
 /** One note played four times a second apart, dry and through the amp: how far each time is from the first (0 is the same sound), and what is left just after the note has ended. */

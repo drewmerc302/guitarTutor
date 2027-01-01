@@ -30,8 +30,8 @@ export interface LookInput {
   shape: MarkerShape;
   role: MarkerRole;
   colorKey: MarkerColorKey;
-  /** Explore: a note of the next position only, printed as a plain ring; `small`, a color note of a blues box; `lit`, a note heard just now. */
-  plain?: boolean | "small" | "lit" | undefined;
+  /** Explore: a note of the next position only, printed as a plain ring; `small`, a color note of a blues box; `lit`, a note heard just now; `quiet`, a scale note that is not in the chord of now. */
+  plain?: boolean | "small" | "lit" | "quiet" | undefined;
   /** The number in the marker is the finger: it is not said again beside it, and a root, whose color is a finger's, has a ring. */
   fingers?: boolean | undefined;
 }
@@ -90,6 +90,7 @@ function lookOf(marker: LookInput, mode: NeckMode): MarkerLook {
   const { kind, tier, shape, role, colorKey } = marker;
   // On a neck that is listened to, what sounds is in the ink of now, whatever it is at rest.
   if (kind === "context" && marker.plain === "lit") return { ...PLAIN, ground: color.now, edgeWidth: rule.heavy };
+  if (kind === "context" && marker.plain === "quiet") return { ...PLAIN, edge: color.faded, label: color.faded, edgeWidth: rule.edge, size: "small" };
   if (kind === "context" && (marker.plain === true || marker.plain === "small")) return marker.plain === true ? PLAIN : { ...PLAIN, size: "small" };
   switch (kind) {
     case "active": {

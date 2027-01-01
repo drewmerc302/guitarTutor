@@ -57,3 +57,7 @@ export {
   visualAudioTime,
 } from "./latency";
 export type { TapCalibration } from "./latency";
+export { createBand } from "./band";
+export type { Band, BandNote, BandPart, BandParts } from "./band";
+export { loadKeys } from "./keysSamples";
+export type { KeysSample } from "./keysSamples";

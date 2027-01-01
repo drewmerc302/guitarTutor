@@ -21,8 +21,9 @@ import type {
   GuitarAudioEvent,
   PitchAutomation,
 } from "@gt/contracts";
-import { DRUM_KIT_PIECE, GM_KIT, drumGain, drumTakes, nearestSampleMidi, type PitchedSample, type SampleSet } from "./samples";
+import { DRUM_KIT_PIECE, GM_KIT, drumGain, drumTakes, nearestSampleMidi, type KitPiece, type PitchedSample, type SampleSet } from "./samples";
 import { createGuitarBus } from "./amp";
+import { createStage, eachPiece, toolsFor } from "./stage";
 import { midiToHz } from "./synth";
 
 /**
@@ -253,6 +254,40 @@ function sanitize(e: AudioEvent): AudioEvent | undefined {
   }
 }
 
+/** Where the notes of each player go. */
+interface Ways {
+  drums(piece: KitPiece): AudioNode;
+  bass: AudioNode;
+  guitar: AudioNode;
+  click: AudioNode;
+}
+
+const MIX_PARTS = ["drums", "bass", "guitar"] as const;
+/** What the recordings are at, so that the band is as loud on its stage as the guitar alone is off it. */
+const ALONG = { drums: 1, bass: 1.8, guitar: 1.15 } as const;
+/** The guitar stands a little to the left, with some of the room behind it: the hat is on the other side. */
+const ALONG_GUITAR = { place: -0.25, room: 0.3 } as const;
+
+/** The band that plays along with a progression or a song sheet, on the stage of the Jam page's. */
+interface Along extends Ways {
+  /** By player: the kit has one for each piece. */
+  levels: Readonly<Record<(typeof MIX_PARTS)[number], readonly GainNode[]>>;
+  setAmp(on: boolean): void;
+}
+
+function createAlong(ctx: BaseAudioContext, output: AudioNode): Along {
+  const { gain, pan } = toolsFor(ctx);
+  const stage = createStage(ctx, output);
+  const kit = eachPiece((piece) => gain(1, gain(ALONG.drums, stage.kit[piece])));
+  const bass = gain(1, gain(ALONG.bass, stage.bass));
+  const stand = gain(ALONG.guitar, pan(ALONG_GUITAR.place, stage.master));
+  stand.connect(gain(ALONG_GUITAR.room, stage.room));
+  const bus = createGuitarBus(ctx, stand);
+  const guitar = gain(1, bus.input);
+  // The stage is a few milliseconds behind: the click goes that way too, or it would be early.
+  return { drums: (piece) => kit[piece], bass, guitar, click: stage.master, levels: { drums: Object.values(kit), bass: [bass], guitar: [guitar] }, setAmp: bus.setAmp };
+}
+
 /**
  * A sink for `ctx` playing `buffers`.
  *
@@ -309,11 +344,10 @@ export function createSink(ctx: BaseAudioContext, buffers: SampleSet, opts: Sink
   const turns = new WeakMap<AudioBuffer[], number>();
   // The guitar and its comping have a way of their own to the master, with or without the amp.
   const guitarBus = createGuitarBus(ctx, output);
-  // The players of a band each have a level of their own on the way.
-  const levels = { drums: ctx.createGain(), bass: ctx.createGain(), guitar: ctx.createGain() };
-  levels.drums.connect(output);
-  levels.bass.connect(output);
-  levels.guitar.connect(guitarBus.input);
+  /** The players of a band stand on a stage, each with a level of their own on the way: made when they first play. */
+  let along: Along | undefined;
+  const mix = { drums: 1, bass: 1, guitar: 1 };
+  let amp = false;
   // The chosen track of a song, and its other tracks: a level each. Their guitars have an amp of their own, which would else squash all of them as one.
   const mine = ctx.createGain();
   mine.connect(guitarBus.input);
@@ -325,9 +359,9 @@ export function createSink(ctx: BaseAudioContext, buffers: SampleSet, opts: Sink
   /** The open hat that rings: closing the hat ends it. */
   let openHat: Voice | undefined;
   /** Where the events of the batch being scheduled go. */
-  const straight = { drums: output, bass: output, guitar: guitarBus.input };
-  const balanced = { ...straight, guitar: mine };
-  let to: { drums: AudioNode; bass: AudioNode; guitar: AudioNode } = straight;
+  const straight: Ways = { drums: () => output, bass: output, guitar: guitarBus.input, click: output };
+  const balanced: Ways = { ...straight, guitar: mine };
+  let to = straight;
   /** The nodes the event being scheduled has created so far (torn down if building it fails). */
   let made: AudioNode[] = [];
   const track = <T extends AudioNode>(node: T): T => {
@@ -373,6 +407,15 @@ export function createSink(ctx: BaseAudioContext, buffers: SampleSet, opts: Sink
         // Already disconnected.
       }
     }
+  };
+
+  const alongside = (): Along => {
+    if (along === undefined) {
+      along = createAlong(ctx, output);
+      along.setAmp(amp);
+      for (const part of MIX_PARTS) for (const g of along.levels[part]) g.gain.value = mix[part];
+    }
+    return along;
   };
 
   const voiceOut = (node: AudioNode, start: number, end: number, sources: AudioScheduledSourceNode[], to: AudioNode = output): Voice => {
@@ -587,7 +630,7 @@ export function createSink(ctx: BaseAudioContext, buffers: SampleSet, opts: Sink
   };
 
   const bass = (e: BassAudioEvent, at: number): void => {
-    pitched({ samples: set.bass, at, duration: e.duration, midi: e.midi, level: e.velocity, lowpass: BASS_CUTOFF_HZ, to: to.bass });
+    pitched({ samples: set.bass, at, duration: e.duration, midi: e.midi, level: e.velocity, ...(to === along ? {} : { lowpass: BASS_CUTOFF_HZ }), to: to.bass });
   };
 
   const comping = (e: CompingAudioEvent, at: number): void => {
@@ -596,11 +639,11 @@ export function createSink(ctx: BaseAudioContext, buffers: SampleSet, opts: Sink
 
   const click = (e: ClickAudioEvent, at: number, options: ScheduleOptions): void => {
     const clicks = (options.metronome === true ? otherClicks : undefined) ?? set.clicks;
-    oneShot(e.level === "accent" ? clicks.accent : clicks.normal, at, e.velocity);
+    oneShot(e.level === "accent" ? clicks.accent : clicks.normal, at, e.velocity, to.click);
   };
 
   /** Whether a hit is one of a song's drum track. The band of a progression names a key too, for the pieces it seldom plays. */
-  const ofSong = (e: DrumAudioEvent): boolean => e.key !== undefined && to !== levels;
+  const ofSong = (e: DrumAudioEvent): boolean => e.key !== undefined && to !== along;
 
   const drum = (e: DrumAudioEvent, at: number): void => {
     const nearest = e.key === undefined ? ([DRUM_KIT_PIECE[e.piece], 1] as const) : GM_KIT.get(e.key);
@@ -617,7 +660,7 @@ export function createSink(ctx: BaseAudioContext, buffers: SampleSet, opts: Sink
       silence(openHat, at);
       openHat = undefined;
     }
-    const hit = oneShot(takes[n % takes.length] as AudioBuffer, at, gain, ofSong(e) ? others : to.drums);
+    const hit = oneShot(takes[n % takes.length] as AudioBuffer, at, gain, ofSong(e) ? others : to.drums(piece));
     if (piece === "hat-open") openHat = hit;
   };
 
@@ -650,7 +693,7 @@ export function createSink(ctx: BaseAudioContext, buffers: SampleSet, opts: Sink
     output,
     schedule(events, origin, options = {}) {
       prune();
-      to = options.mix === true ? levels : options.balance === true ? balanced : straight;
+      to = options.mix === true ? alongside() : options.balance === true ? balanced : straight;
       const now = ctx.currentTime;
       for (const raw of events) {
         made = [];
@@ -684,9 +727,11 @@ export function createSink(ctx: BaseAudioContext, buffers: SampleSet, opts: Sink
     setClicks(clicks) {
       otherClicks = clicks;
     },
-    setMix(mix) {
-      for (const part of ["drums", "bass", "guitar"] as const) {
-        if (Number.isFinite(mix[part])) levels[part].gain.setTargetAtTime(unit(mix[part]), ctx.currentTime, MIX_SECONDS);
+    setMix(next) {
+      for (const part of MIX_PARTS) {
+        if (!Number.isFinite(next[part])) continue;
+        mix[part] = unit(next[part]);
+        for (const g of along?.levels[part] ?? []) g.gain.setTargetAtTime(mix[part], ctx.currentTime, MIX_SECONDS);
       }
     },
     setBalance(next) {
@@ -697,8 +742,10 @@ export function createSink(ctx: BaseAudioContext, buffers: SampleSet, opts: Sink
       othersHeard = next.others > 0;
     },
     setAmp(on) {
+      amp = on;
       guitarBus.setAmp(on);
       othersBus.setAmp(on);
+      along?.setAmp(on);
     },
   };
 }

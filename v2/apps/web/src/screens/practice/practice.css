@@ -2573,6 +2573,14 @@
   fill: var(--op-ink);
 }
 
+/* Where to land on the next chord, as on the neck of the page. */
+.op .hub-landing {
+  fill: var(--op-paper);
+  stroke: var(--op-go);
+  stroke-width: 4;
+  stroke-dasharray: 9 6;
+}
+
 .op .hub-dot[data-finger="1"] circle {
   fill: var(--op-finger1);
 }

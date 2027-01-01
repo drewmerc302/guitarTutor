@@ -58,7 +58,10 @@ function Word({ x, y, size = 22, box, now = false, children }: { readonly x: num
   );
 }
 
-const PICTURES: Readonly<Partial<Record<Topic, ReactNode>>> = {
+/** What has a card: a drill, or the band to play over. */
+export type HubThing = Topic | "jam";
+
+const PICTURES: Readonly<Partial<Record<HubThing, ReactNode>>> = {
   scales: (
     <SmallNeck
       lo={4}
@@ -97,6 +100,19 @@ const PICTURES: Readonly<Partial<Record<Topic, ReactNode>>> = {
       </Word>
     </>
   ),
+  // The chord of now, and the note to land on for the next one.
+  jam: (
+    <>
+      <Word x={40} y={60} size={34} box={62} now>
+        Am
+      </Word>
+      <path className="hub-line" d="M104 48 H130 M122 40 L131 48 L122 56" fill="none" strokeWidth={3} />
+      <circle className="hub-landing" cx={164} cy={48} r={24} />
+      <text className="hub-word" x={164} y={59} fontSize={32} textAnchor="middle">
+        F
+      </text>
+    </>
+  ),
   metronome: [1, 2, 3, 4].map((beat) => (
     <g key={beat} className="hub-beat" data-first={beat === 1 ? "" : undefined}>
       <rect x={beat * 52 - 42} y={beat === 1 ? 14 : 38} width={42} height={beat === 1 ? 68 : 44} />
@@ -113,7 +129,7 @@ const PICTURES: Readonly<Partial<Record<Topic, ReactNode>>> = {
 };
 
 /** What a page of Practice looks like, in small: a picture and nothing to read. */
-export function HubPicture({ topic }: { readonly topic: Topic }): ReactNode {
+export function HubPicture({ topic }: { readonly topic: HubThing }): ReactNode {
   return (
     <svg className="hub-picture" viewBox={`0 0 ${String(WIDE)} ${String(HIGH)}`} aria-hidden="true" focusable="false">
       {PICTURES[topic]}

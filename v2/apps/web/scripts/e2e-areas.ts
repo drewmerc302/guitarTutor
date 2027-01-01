@@ -50,27 +50,27 @@ const AREAS: readonly Area[] = [
   { paths: ["src/screens/library/", "test/library/support/"], specs: LIBRARY, sizes: ["sizes"] },
   // One page, Practice, made of two folders: the neck with its lenses, and the drill.
   // pdf.spec is the one that opens the song page, which is made of parts of Play.
-  { paths: ["src/screens/explore/", "src/screens/practice/", "test/explore/support/", "test/practice/support/"], specs: [...EXPLORE, "practice", "hub", "pdf"], sizes: ["fit-explore", "fit-practice", "sizes"] },
+  { paths: ["src/screens/explore/", "src/screens/practice/", "test/explore/support/", "test/practice/support/"], specs: [...EXPLORE, "practice", "hub", "jam", "pdf"], sizes: ["fit-explore", "fit-practice", "sizes"] },
   // The Labels row and the tuning readout beside the neck of Practice; Settings has the same choice.
   { paths: ["src/screens/setup/"], specs: [...EXPLORE, "practice", "shell"], sizes: ["fit-explore", "fit-practice", "sizes"] },
   { paths: ["src/shell/", "test/shell/support/"], specs: ["shell", "app"], sizes: ["fit-shell", "sizes"] },
   // Shared drawing
-  { paths: ["src/neck/", "test/neck/support/"], specs: ["neck", "parts"], sizes: ["fit-explore", "fit-play", "fit-practice"], slow: true },
+  { paths: ["src/neck/", "test/neck/support/"], specs: ["neck", "parts", "jam"], sizes: ["fit-explore", "fit-play", "fit-practice"], slow: true },
   { paths: ["src/parts/", "test/parts/support/"], specs: ["parts", "controls"], sizes: ["sizes"], slow: true },
   { paths: ["src/design/", "test/design/support/"], specs: ["parts", "controls", "words"], sizes: ["sizes", "fit-shell"] },
   // The neck, the tab and the arcs share its geometry; the gallery page itself has no browser tests.
   { paths: ["src/reference/"], specs: ["neck", "parts"] },
   // Sound and time
   { paths: ["src/transport/"], specs: ["transport", "play"], slow: true },
-  { paths: ["src/audio/"], specs: ["audio", "transport"], slow: true },
+  { paths: ["src/audio/"], specs: ["audio", "transport", "jam"], slow: true },
   // Reading files
   { paths: ["src/import/", "src/harness/", "src/session/host/"], specs: IMPORT, slow: true },
   // The session the page-side harnesses share
   { paths: ["test/session/fake.ts"], specs: [...EXPLORE, ...PLAY, ...LIBRARY, "practice", "shell"], sizes: ["fit-explore", "fit-play", "fit-practice", "fit-shell", "sizes"] },
   // Helpers of a few specs; the other helpers in e2e/support serve them all
-  { paths: ["e2e/support/controls.ts"], specs: ["controls", "fit-practice", "library-bulk"] },
-  { paths: ["e2e/support/look.ts"], specs: ["controls", "explore", "fit-practice", "library-bulk", "shell"] },
-  { paths: ["e2e/support/layout.ts"], specs: ["added-note", "controls", "explore", "fit-play", "fit-shell", "library", "parts", "play", "practice", "shell", "sizes"] },
+  { paths: ["e2e/support/controls.ts"], specs: ["controls", "fit-practice", "jam", "library-bulk"] },
+  { paths: ["e2e/support/look.ts"], specs: ["controls", "explore", "fit-practice", "jam", "library-bulk", "shell"] },
+  { paths: ["e2e/support/layout.ts"], specs: ["added-note", "controls", "explore", "fit-play", "fit-shell", "jam", "library", "parts", "play", "practice", "shell", "sizes"] },
   { paths: ["e2e/support/fit.ts"], specs: ["fit-explore", "fit-play", "fit-practice", "fit-shell", "sizes"] },
   { paths: ["e2e/support/together.ts"], specs: ["explore", "fit-explore", "fit-play", "fit-practice"] },
   { paths: ["e2e/support/hostile.ts"], specs: ["hostile", "library-bulk"], slow: true },
@@ -82,6 +82,7 @@ const AREAS: readonly Area[] = [
   { paths: session("play.ts", "trackChoice.ts"), specs: [...PLAY, "session"] },
   { paths: session("picture.ts", "piece.ts"), specs: [...PLAY, "practice", "session"] },
   { paths: session("practice.ts", "drill.ts", "metronome.ts"), specs: ["practice", "session", "hub"] },
+  { paths: session("jam.ts", "jamSong.ts", "jamBallad.ts"), specs: ["jam", "session"] },
   { paths: session("library.ts"), specs: [...LIBRARY, "start", "session"] },
   { paths: session("progression.ts", "make.ts"), specs: ["library", "practice", "session"] },
   { paths: session("shell.ts", "responsive.ts", "keymap.ts"), specs: ["shell", "app", "session"], sizes: ["fit-shell"] },

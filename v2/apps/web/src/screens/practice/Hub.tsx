@@ -1,8 +1,8 @@
 import { useId, type ReactNode } from "react";
 import { Button, TextLink } from "../../design";
 import { safeText } from "../../design/text";
-import { useCommands, useLibrary, usePractice, type BasicsPage, type Topic } from "../../session";
-import { BasicsPicture, HubPicture } from "./HubPictures";
+import { useCommands, useLibrary, usePractice, type BasicsPage } from "../../session";
+import { BasicsPicture, HubPicture, type HubThing } from "./HubPictures";
 import { LastTime } from "./LastTime";
 import { SongBand } from "./SongBand";
 import { BASICS_NAMES, TOPIC_NAMES, bpmWords } from "./words";
@@ -16,7 +16,7 @@ const BASICS: readonly { page: BasicsPage; line: string }[] = [
 ];
 
 /** The pages by what they are for, and what each is and is good for, in two short sentences. */
-const GROUPS: readonly { name: string; topics: readonly { topic: Topic; line: string }[] }[] = [
+const GROUPS: readonly { name: string; topics: readonly { topic: HubThing; line: string }[] }[] = [
   {
     name: "Dive deeper: master the neck",
     topics: [
@@ -31,6 +31,7 @@ const GROUPS: readonly { name: string; topics: readonly { topic: Topic; line: st
     name: "Play in time",
     topics: [
       { topic: "progressions", line: "Strum common chord changes, like a 12-bar blues. The next chord is always shown." },
+      { topic: "jam", line: "Solo over a band. The neck follows the chords and shows the note to land on next." },
       { topic: "metronome", line: "Play to a click or drums. Silent bars, a timer, and a tuner that can listen." },
       { topic: "keys", line: "Notes, chords, scales and arpeggios through every key in cycle 4, up the whole neck." },
     ],
@@ -119,7 +120,7 @@ export function Hub(): ReactNode {
           <h2 id={`${base}-${String(i)}`}>{name}</h2>
           <ul className="hub-cards">
             {topics.map(({ topic, line }) => {
-              const before = last[topic];
+              const before = topic === "jam" ? undefined : last[topic];
               return (
                 <li key={topic}>
                   <a
@@ -131,7 +132,7 @@ export function Hub(): ReactNode {
                   >
                     <HubPicture topic={topic} />
                     <span className="hub-card-name" id={`${base}-${topic}`}>
-                      {TOPIC_NAMES[topic]}
+                      {topic === "jam" ? "Jam" : TOPIC_NAMES[topic]}
                     </span>
                     <span className="hub-card-line" id={`${base}-${topic}-line`}>
                       {line}

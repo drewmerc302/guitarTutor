@@ -1,12 +1,14 @@
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+import { checkKeys, keysSample } from "../../src/audio/keysSamples";
 import { RECORDED_SETS, licensesMarkdown, synthSampleFiles } from "../../src/audio/sampleFiles";
 import { KIT_PIECES, type SampleManifest } from "../../src/audio/samples";
 import { decodeWav } from "../../src/audio/wav";
 
 const samplesDir = fileURLToPath(new URL("../../public/samples/", import.meta.url));
 const manifest = JSON.parse(readFileSync(`${samplesDir}manifest.json`, "utf8")) as SampleManifest;
+const keys = checkKeys(JSON.parse(readFileSync(`${samplesDir}keys.json`, "utf8"))).samples;
 
 /** Every WAV of the manifest, decoded once. */
 const decoded = new Map(
@@ -28,9 +30,9 @@ const rmsDb = (x: Float32Array, from: number, to: number): number => {
 const recorded = manifest.samples.filter((s) => s.kind === "guitar" || s.kind === "bass" || s.kind === "drum");
 
 describe("public/samples", () => {
-  it("holds the manifest's WAVs, manifest.json, LICENSES.md and the licenses folder, and nothing else (no synthesized pluck or drum files)", () => {
+  it("holds the WAVs of the two lists, the lists, LICENSES.md and the licenses folder, and nothing else (no synthesized pluck or drum files)", () => {
     const names = readdirSync(samplesDir).sort();
-    expect(names).toEqual([...manifest.samples.map((s) => s.file), "LICENSES.md", "licenses", "manifest.json"].sort());
+    expect(names).toEqual([...manifest.samples.map((s) => s.file), ...keys.map((k) => k.file), "LICENSES.md", "keys.json", "licenses", "manifest.json"].sort());
     expect(names.some((n) => n.startsWith("pluck-"))).toBe(false);
   });
 
@@ -111,18 +113,43 @@ describe("public/samples", () => {
   });
 });
 
+describe("the electric piano", () => {
+  it("has a recording for every note and velocity of its range, none of them stretched by more than three semitones", () => {
+    for (let midi = 38; midi <= 78; midi++) {
+      for (const velocity of [48, 72, 73, 95, 96, 111]) {
+        const sample = keysSample(keys, midi, velocity);
+        expect(sample, `${String(midi)} at ${String(velocity)}`).toBeDefined();
+        expect(sample!.notes[0] <= midi && midi <= sample!.notes[1], `${sample!.file} for ${String(midi)}`).toBe(true);
+        expect(sample!.velocities[0] <= velocity && velocity <= sample!.velocities[1], `${sample!.file} at ${String(velocity)}`).toBe(true);
+        expect(Math.abs(midi - sample!.midi), sample!.file).toBeLessThanOrEqual(3);
+      }
+    }
+  });
+
+  it("goes round a piece that is inside each recording, and is under 7 MB, which only the Jam page loads", () => {
+    for (const k of keys) {
+      const wav = decodeWav(readFileSync(`${samplesDir}${k.file}`))!;
+      const seconds = wav.data.length / wav.sampleRate;
+      expect(k.loop[1], k.file).toBeLessThanOrEqual(seconds);
+      expect(k.loop[1] - k.loop[0], k.file).toBeGreaterThan(0.005);
+      expect(peak(wav.data), k.file).toBeGreaterThan(0.05);
+    }
+    expect(keys.reduce((n, k) => n + statSync(`${samplesDir}${k.file}`).size, 0)).toBeLessThan(7 * 1024 * 1024);
+  });
+});
+
 describe("LICENSES.md and licenses/", () => {
   const text = readFileSync(`${samplesDir}LICENSES.md`, "utf8");
 
   it("is what licensesMarkdown writes for the committed manifest", () => {
-    expect(text).toBe(licensesMarkdown(manifest));
+    expect(text).toBe(licensesMarkdown(manifest, keys));
   });
 
   it("names each recorded set, its page and its license, and copies the set's license file", () => {
-    expect(RECORDED_SETS.map((s) => s.id).sort()).toEqual(["bass", "gretsch", "kit", "nylon"]);
+    expect(RECORDED_SETS.map((s) => s.id).sort()).toEqual(["bass", "gretsch", "keys", "kit", "nylon"]);
     for (const set of RECORDED_SETS) {
       expect(text).toContain(set.title);
-      expect(set.url).toMatch(set.id === "gretsch" ? /^https:\/\/github\.com\/sfzinstruments\// : /^https:\/\/freepats\.zenvoid\.org\//);
+      expect(set.url).toMatch(["gretsch", "keys"].includes(set.id) ? /^https:\/\/github\.com\/sfzinstruments\// : /^https:\/\/freepats\.zenvoid\.org\//);
       expect(text).toContain(set.url);
       expect(text).toContain(set.license);
       const copy = readFileSync(`${samplesDir}${set.licenseCopy}`, "utf8");
@@ -143,7 +170,7 @@ describe("LICENSES.md and licenses/", () => {
   });
 
   it("lists every file, and says the clicks and dead note are generated in this repository", () => {
-    for (const s of manifest.samples) expect(text).toContain(s.file);
+    for (const s of [...manifest.samples, ...keys]) expect(text).toContain(s.file);
     expect(text).toMatch(/synth\.ts/);
     expect(text).toMatch(/scripts\/samples\//);
   });

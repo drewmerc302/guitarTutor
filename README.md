@@ -296,7 +296,7 @@ The root of the repository still holds the first version of the app, made with R
 
 ## Sounds, songs and fonts
 
-The guitar is a Gretsch recorded for Karoryfer Samples' Black And Green Guitars (CC0); the bass and drum sounds are FreePats recordings (CC0, and CC BY 4.0 for the drums). Credits and license texts are in [`v2/apps/web/public/samples/LICENSES.md`](v2/apps/web/public/samples/LICENSES.md). The metronome sounds are synthesized by the app. The arrangement of Amazing Grace is our own; House of the Rising Sun is a traditional song, with chords set for this app. The typefaces and their licenses are listed in [`v2/apps/web/src/design/LICENSES.md`](v2/apps/web/src/design/LICENSES.md).
+The guitar is a Gretsch recorded for Karoryfer Samples' Black And Green Guitars (CC0); the bass and drum sounds are FreePats recordings (CC0, and CC BY 4.0 for the drums); the electric piano of the Jam page is Jeff Learman's jRhodes3c (CC BY 4.0). Credits and license texts are in [`v2/apps/web/public/samples/LICENSES.md`](v2/apps/web/public/samples/LICENSES.md). The metronome sounds are synthesized by the app. The arrangement of Amazing Grace is our own; House of the Rising Sun is a traditional song, with chords set for this app. The typefaces and their licenses are listed in [`v2/apps/web/src/design/LICENSES.md`](v2/apps/web/src/design/LICENSES.md).
 
 The words of the first songs are in the public domain in the United States, all in print before 1931. The source of each is named in [`firstSongs.ts`](v2/apps/web/src/session/firstSongs.ts).
 

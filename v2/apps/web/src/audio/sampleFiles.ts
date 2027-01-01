@@ -11,6 +11,7 @@
  * Not exported from the audio index: the runtime only reads the files.
  */
 
+import type { KeysEntry, KeysManifest } from "./keysSamples";
 import type { SampleEntry, SampleManifest } from "./samples";
 import { SAMPLE_RATE, synthClick, synthDeadNoise } from "./synth";
 import { encodeWav } from "./wav";
@@ -23,7 +24,7 @@ export interface SampleFile {
 
 /** A recorded sample set the conversion script reads, and how it is credited. */
 export interface RecordedSet {
-  id: "gretsch" | "nylon" | "bass" | "kit";
+  id: "gretsch" | "nylon" | "bass" | "kit" | "keys";
   /** Name in LICENSES.md. */
   title: string;
   /** Folder of the set as downloaded (the version is part of the name). */
@@ -92,6 +93,18 @@ export const RECORDED_SETS: readonly RecordedSet[] = Object.freeze([
     licenseCopy: "licenses/muldjord-kit-LICENSE.txt",
     author: "Lars Muldjord (recordings), assembled by FreePats",
   },
+  {
+    id: "keys",
+    title: "jRhodes3c (1977 Rhodes Mark I)",
+    folder: "jlearman.jRhodes3c",
+    url: "https://github.com/sfzinstruments/jlearman.jRhodes3c",
+    from: "sfzinstruments",
+    license: "CC BY 4.0",
+    licenseUrl: CC_BY,
+    licenseFile: "LICENSE",
+    licenseCopy: "licenses/jrhodes3c-LICENSE.txt",
+    author: "Jeff Learman",
+  },
 ]);
 
 /** The synthesized files still shipped, in manifest order. */
@@ -116,12 +129,19 @@ export function manifestBytes(manifest: SampleManifest): Uint8Array {
   return new TextEncoder().encode(`${JSON.stringify(manifest, null, 2)}\n`);
 }
 
+/** keys.json: the electric piano, which has a list of its own (keysSamples.ts). */
+export function keysBytes(samples: readonly KeysEntry[]): Uint8Array {
+  const manifest: KeysManifest = { version: 1, samples: [...samples] };
+  return new TextEncoder().encode(`${JSON.stringify(manifest, null, 2)}\n`);
+}
+
 const setOf = (e: SampleEntry): RecordedSet["id"] | undefined =>
   e.kind === "guitar" ? (e.sound === "nylon" ? "nylon" : "gretsch") : e.kind === "bass" ? "bass" : e.kind === "drum" ? "kit" : undefined;
 
-/** LICENSES.md for `manifest`: each recorded set with its source, license and credit, then every file. */
-export function licensesMarkdown(manifest: SampleManifest): string {
+/** LICENSES.md for the two lists: each recorded set with its source, license and credit, then every file. */
+export function licensesMarkdown(manifest: SampleManifest, keys: readonly KeysEntry[]): string {
   const kit = RECORDED_SETS.find((s) => s.id === "kit") as RecordedSet;
+  const piano = RECORDED_SETS.find((s) => s.id === "keys") as RecordedSet;
   const sets = RECORDED_SETS.flatMap((s) => [
     `### ${s.title}`,
     "",
@@ -146,8 +166,8 @@ export function licensesMarkdown(manifest: SampleManifest): string {
   return [
     "# Sample licenses",
     "",
-    "The guitar, bass and drum sounds in this folder are recordings from four",
-    "sample sets, one by Karoryfer Samples and three by FreePats, trimmed and converted by",
+    "The guitar, bass, drum and electric piano sounds in this folder are recordings from five",
+    "sample sets, one by Karoryfer Samples, three by FreePats and one by Jeff Learman, trimmed and converted by",
     "`v2/apps/web/scripts/samples/convert.ts`. The metronome clicks and the",
     "dead-note burst are our own work, synthesized in this repository by",
     "`v2/apps/web/src/audio/synth.ts` (MIT, the same as the repository's LICENSE).",
@@ -157,6 +177,12 @@ export function licensesMarkdown(manifest: SampleManifest): string {
     `Drum samples: MuldjordKit by Lars Muldjord (recordings), FreePats version assembled by FreePats (${kit.url}),`,
     `licensed under CC BY 4.0 (${kit.licenseUrl}). The samples were trimmed and converted for this app:`,
     "one to three velocity layers, mixed to mono, resampled, trimmed, faded and level-matched.",
+    "",
+    "## Credit for the electric piano (CC BY 4.0)",
+    "",
+    `Electric piano samples: jRhodes3c by Jeff Learman (${piano.url}),`,
+    `licensed under CC BY 4.0 (${piano.licenseUrl}). The samples were converted for this app:`,
+    "some of the notes and three of the five velocity layers, mixed to mono and resampled.",
     "",
     "## Recorded sets",
     "",
@@ -175,15 +201,17 @@ export function licensesMarkdown(manifest: SampleManifest): string {
     "the electric guitar keeps two velocity layers, two or three takes of each, with the sharpest snap of the pick rounded off;",
     "the drums keep the loudest velocity layer but one, in one or two takes per piece, and the kick, snare and closed hat",
     "a third take of it and two or three takes each of softer layers.",
+    "The electric piano keeps its own levels and its loops, whose times are in `keys.json`.",
     "The synthesized files are deterministic and byte-identical on every run with the",
     "repository's pinned Node and V8 (the synthesis uses Math.* functions, whose last-ulp",
     "results the language leaves to the engine).",
     "",
-    `Format: mono 16-bit PCM WAV at ${manifest.sampleRate} Hz. \`manifest.json\` lists the files for the loader.`,
+    `Format: mono 16-bit PCM WAV at ${manifest.sampleRate} Hz. \`manifest.json\` lists the files for the loader, \`keys.json\` those of the electric piano.`,
     "",
     "| File | Sound | MIDI | From |",
     "|---|---|---|---|",
     ...rows,
+    ...keys.map((e) => `| ${e.file} | electric piano, velocity ${String(e.velocities[0])} to ${String(e.velocities[1])} | ${String(e.midi)} | ${piano.title} |`),
     "",
   ].join("\n");
 }

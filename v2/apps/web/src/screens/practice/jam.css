@@ -1,0 +1,455 @@
+/* The Jam page: a band, its chords, and the neck that goes with them. Its frame is that of the other pages of Practice. */
+
+.op .explore[data-jam][data-thin] {
+  --op-rail-w: 12.5rem;
+}
+
+.op .jam {
+  container: jam / inline-size;
+  gap: 10px;
+}
+
+.op .jam > * {
+  flex: none;
+  min-width: 0;
+}
+
+.op .jam-choice {
+  display: grid;
+  gap: 6px;
+}
+
+.op .jam-choice > .explore-legend {
+  margin: 0;
+  color: var(--op-header);
+  font: var(--op-header-font);
+}
+
+.op .jam-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.op .jam-chips > .op-pick {
+  padding-inline: 8px;
+  font-variant-numeric: lining-nums;
+}
+
+.op .op-rail .jam-chips > .op-pick {
+  flex: 1 1 auto;
+}
+
+.op .jam-chips > .op-pick[aria-checked="true"] {
+  gap: 2px;
+}
+
+/* ---- What is played ---- */
+
+.op .jam-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+}
+
+.op .jam-head > h2 {
+  flex: 1 1 auto;
+}
+
+.op .jam-setup {
+  display: grid;
+  gap: 8px;
+  padding: 10px 0;
+  border-block: var(--op-rule-hair, 1px) solid var(--op-ink);
+}
+
+.op .jam-setup > .jam-choice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+}
+
+.op .jam-setup > .jam-choice > .explore-legend,
+.op .jam-build > .explore-legend {
+  flex: none;
+  width: 3.5rem;
+  margin: 0;
+  color: var(--op-head);
+  font: 700 0.875rem / 1.2 var(--op-font-text);
+}
+
+/* ---- The chords ---- */
+
+.op :is(.jam-chords, .jam-build > ol, .jam-key) {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.op .jam-chords {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  gap: 10px;
+}
+
+/* The frame is drawn inside, so that a heavier one moves nothing. */
+.op .jam-chord {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 4px;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 5.5rem;
+  padding: 8px 11px 10px;
+  overflow: hidden;
+  border: 0;
+  border-radius: var(--op-corner);
+  background: var(--op-paper);
+  box-shadow: inset 0 0 0 var(--op-rule-edge) var(--op-ink);
+  color: var(--op-ink);
+  font: 400 var(--op-type-15) / 1.2 var(--op-font-text);
+  text-align: left;
+  cursor: pointer;
+}
+
+.op .jam-chord:hover {
+  background: var(--op-hover);
+}
+
+.op .jam-chord[data-at="now"] {
+  background: var(--op-now);
+  box-shadow: inset 0 0 0 var(--op-rule-plain, 3px) var(--op-ink);
+}
+
+.op .jam-chord[data-at="next"] {
+  box-shadow: inset 0 0 0 var(--op-rule-plain, 3px) var(--op-go);
+}
+
+.op .jam-chord-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  white-space: nowrap;
+}
+
+.op .jam-chord-head > strong {
+  font: 900 2.125rem / 1 var(--op-font-display);
+}
+
+.op .jam-chord-numeral {
+  color: var(--op-faded);
+  font: 800 1.125rem / 1 var(--op-font-display);
+}
+
+.op .jam-chord[data-at="now"] .jam-chord-numeral {
+  color: var(--op-ink);
+}
+
+.op .jam-beats {
+  display: flex;
+  gap: 4px;
+}
+
+.op .jam-beats > span {
+  flex: 1 1 0;
+  box-sizing: border-box;
+  height: 7px;
+  border: 1px solid var(--op-ink);
+  border-radius: 2px;
+}
+
+.op .jam-beats > [data-done] {
+  background: var(--op-ink);
+}
+
+.op .jam-tag {
+  position: absolute;
+  top: 0;
+  right: 0;
+  padding: 2px 8px;
+  border-radius: 0 var(--op-corner);
+  background: var(--op-ink);
+  color: var(--op-paper);
+  font: 700 0.8125rem / 1.3 var(--op-font-text);
+}
+
+.op .jam-chord[data-at="next"] .jam-tag {
+  background: var(--op-go);
+}
+
+/* ---- How it builds: each round as full as the band is ---- */
+
+.op .jam-build {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.op .jam-build > ol {
+  display: flex;
+  flex: 1 1 0;
+  gap: 4px;
+  min-width: 0;
+}
+
+.op .jam-build li {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.op .jam-build button {
+  position: relative;
+  box-sizing: border-box;
+  width: 100%;
+  height: max(2.125rem, var(--op-control-h));
+  padding: 0 2px;
+  overflow: hidden;
+  border: 0;
+  border-radius: var(--op-corner);
+  background: var(--op-paper);
+  box-shadow: inset 0 0 0 1px var(--op-ink);
+  color: var(--op-ink);
+  font: 400 0.875rem / 1 var(--op-font-text);
+  cursor: pointer;
+}
+
+.op .jam-build button:hover {
+  background: var(--op-hover);
+}
+
+.op .jam-build button[aria-current] {
+  font-weight: 700;
+}
+
+.op .jam-build button::after {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1px var(--op-ink);
+  content: "";
+}
+
+.op .jam-build button[aria-current]::after {
+  box-shadow: inset 0 0 0 var(--op-rule-fine) var(--op-ink);
+}
+
+.op .jam-full {
+  position: absolute;
+  inset: auto 0 0;
+  background: var(--op-tint);
+}
+
+.op .jam-build button[aria-current] > .jam-full {
+  background: var(--op-now);
+}
+
+.op .jam-round {
+  position: relative;
+}
+
+.op .jam-line {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: 0;
+  height: 5px;
+  background: var(--op-ink);
+}
+
+/* ---- The neck, and the words over it ---- */
+
+.op .jam-words {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 16px;
+}
+
+.op .jam-words > h3 {
+  margin: 0;
+  font: 900 1.3125rem / 1.1 var(--op-font-display);
+}
+
+.op .jam-key {
+  display: flex;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+  color: var(--op-faded);
+  font-size: 0.875rem;
+}
+
+.op .jam-key > li::before {
+  display: inline-block;
+  box-sizing: border-box;
+  width: 13px;
+  height: 13px;
+  margin-right: 5px;
+  border: 1.5px solid var(--op-ink);
+  border-radius: 50%;
+  vertical-align: -2px;
+  content: "";
+}
+
+.op .jam-key > [data-is="root"]::before {
+  background: var(--op-ink);
+}
+
+.op .jam-key > [data-is="chord"]::before {
+  background: var(--op-yellow);
+}
+
+.op .jam-key > [data-is="scale"]::before {
+  border: 1px solid var(--op-faded);
+}
+
+.op .jam-key > [data-is="next"]::before {
+  border: 2px dashed var(--op-go);
+}
+
+/* As wide with one name as with another, so that nothing beside it moves with the chords. */
+.op .jam-count {
+  min-width: 5.5rem;
+  margin: 0;
+  color: var(--op-go);
+  font: 900 1.5rem / 1 var(--op-font-display);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+}
+
+/* The neck has what is left of the window. */
+.op .jam > .jam-neck {
+  flex: 1 1 0;
+}
+
+/* ---- With no room for a column: the band over it all, the choices under the neck, and the page scrolls ---- */
+
+@container explore (max-width: 56rem) {
+  .op .explore[data-jam] .explore-rail {
+    height: auto;
+    padding-block: 8px;
+  }
+
+  .op .explore[data-jam] .topic-head {
+    flex: 1 1 100%;
+  }
+
+  .op .explore[data-jam] .practice-transport {
+    grid-template-columns: 2fr 1.4fr 2fr;
+    align-items: center;
+    padding-bottom: 0;
+    border: 0;
+  }
+
+  .op .explore[data-jam] .practice-transport > .op-button {
+    width: 100%;
+    min-height: var(--op-control-h);
+    height: auto;
+    padding-inline: 6px;
+  }
+
+  .op .explore[data-jam] .practice-why {
+    grid-column: 1 / -1;
+  }
+
+  .op .jam > .jam-neck {
+    flex: none;
+    height: 18.75rem;
+  }
+
+  .op .jam-under {
+    gap: 12px;
+    padding-bottom: 16px;
+  }
+}
+
+/* A window as low as a phone on its side: the chords in one line, and the neck under them in the same view. */
+@media (max-height: 599px) {
+  .op .jam-chord {
+    flex-flow: row wrap;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 2px 10px;
+    min-height: 3.25rem;
+    padding-block: 6px;
+  }
+
+  .op .jam-chord-head > strong {
+    font-size: 1.5rem;
+  }
+
+  .op .jam-chord-numeral,
+  .op .jam-build,
+  .op .jam-key {
+    display: none;
+  }
+
+  .op .jam-beats {
+    flex: 1 1 100%;
+  }
+
+  .op .jam-words {
+    justify-content: space-between;
+  }
+
+  .op .jam > .jam-neck {
+    flex: none;
+    height: 15rem;
+  }
+}
+
+@container explore (max-width: 35rem) {
+  .op .explore[data-jam] .practice-transport {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .op .explore[data-jam] .practice-tempo-control {
+    grid-column: 1 / -1;
+    justify-content: flex-start;
+  }
+}
+
+@container jam (max-width: 40rem) {
+  .op .jam-chords {
+    gap: 6px;
+  }
+
+  .op .jam-chord {
+    min-height: 5rem;
+    padding: 8px 7px 9px;
+  }
+
+  .op .jam-chord-head > strong {
+    font-size: 1.625rem;
+  }
+
+  /* The name and the notes say it; the tag needs the place. */
+  .op .jam-chord-numeral {
+    display: none;
+  }
+
+  .op .jam-tag {
+    padding: 1px 5px;
+  }
+
+  .op .jam-chord[data-at] > .jam-chord-head {
+    padding-top: 14px;
+  }
+
+  .op .jam-build,
+  .op .jam-setup > .jam-choice {
+    display: grid;
+    gap: var(--op-space);
+  }
+
+  .op .jam-build > ol {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}

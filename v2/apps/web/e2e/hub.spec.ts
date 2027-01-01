@@ -9,6 +9,7 @@ const PAGES = [
   ["Arpeggios", "arpeggios"],
   ["Intervals", "intervals"],
   ["Progressions", "progressions"],
+  ["Jam", "jam"],
   ["Metronome & Tuner", "metronome"],
   ["All 12 keys", "keys"],
 ] as const;
@@ -31,7 +32,7 @@ test("Practice opens on a card for each thing to practice, and each goes to a pa
     await expect(page).toHaveURL(new RegExp(`#/practice/${slug}$`));
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(name);
     await (slug === "scales" ? page.getByRole("link", { name: "All practice" }) : nav).click();
-    await expect(page.locator(".hub-card")).toHaveCount(8);
+    await expect(page.locator(".hub-card")).toHaveCount(9);
   }
 });
 

@@ -1,7 +1,7 @@
 # Sample licenses
 
-The guitar, bass and drum sounds in this folder are recordings from four
-sample sets, one by Karoryfer Samples and three by FreePats, trimmed and converted by
+The guitar, bass, drum and electric piano sounds in this folder are recordings from five
+sample sets, one by Karoryfer Samples, three by FreePats and one by Jeff Learman, trimmed and converted by
 `v2/apps/web/scripts/samples/convert.ts`. The metronome clicks and the
 dead-note burst are our own work, synthesized in this repository by
 `v2/apps/web/src/audio/synth.ts` (MIT, the same as the repository's LICENSE).
@@ -11,6 +11,12 @@ dead-note burst are our own work, synthesized in this repository by
 Drum samples: MuldjordKit by Lars Muldjord (recordings), FreePats version assembled by FreePats (https://freepats.zenvoid.org/Percussion/acoustic-drum-kit.html),
 licensed under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). The samples were trimmed and converted for this app:
 one to three velocity layers, mixed to mono, resampled, trimmed, faded and level-matched.
+
+## Credit for the electric piano (CC BY 4.0)
+
+Electric piano samples: jRhodes3c by Jeff Learman (https://github.com/sfzinstruments/jlearman.jRhodes3c),
+licensed under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). The samples were converted for this app:
+some of the notes and three of the five velocity layers, mixed to mono and resampled.
 
 ## Recorded sets
 
@@ -38,6 +44,12 @@ one to three velocity layers, mixed to mono, resampled, trimmed, faded and level
 - Made by: Lars Muldjord (recordings), assembled by FreePats
 - License: CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/); the set's license text is in `licenses/muldjord-kit-LICENSE.txt`
 
+### jRhodes3c (1977 Rhodes Mark I)
+
+- Source: https://github.com/sfzinstruments/jlearman.jRhodes3c (sfzinstruments; downloaded as `jlearman.jRhodes3c`)
+- Made by: Jeff Learman
+- License: CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/); the set's license text is in `licenses/jrhodes3c-LICENSE.txt`
+
 ## How the files were made
 
 Regenerate with (the sets as downloaded, in a `guitarTutor-samples/sets` folder beside
@@ -52,11 +64,12 @@ capped in length with a fade to silence, and level-matched within its instrument
 the electric guitar keeps two velocity layers, two or three takes of each, with the sharpest snap of the pick rounded off;
 the drums keep the loudest velocity layer but one, in one or two takes per piece, and the kick, snare and closed hat
 a third take of it and two or three takes each of softer layers.
+The electric piano keeps its own levels and its loops, whose times are in `keys.json`.
 The synthesized files are deterministic and byte-identical on every run with the
 repository's pinned Node and V8 (the synthesis uses Math.* functions, whose last-ulp
 results the language leaves to the engine).
 
-Format: mono 16-bit PCM WAV at 32000 Hz. `manifest.json` lists the files for the loader.
+Format: mono 16-bit PCM WAV at 32000 Hz. `manifest.json` lists the files for the loader, `keys.json` those of the electric piano.
 
 | File | Sound | MIDI | From |
 |---|---|---|---|
@@ -198,3 +211,28 @@ Format: mono 16-bit PCM WAV at 32000 Hz. `manifest.json` lists the files for the
 | click-accent.wav | metronome click, accent (sine burst) |  | synthesized (MIT) |
 | click-normal.wav | metronome click, normal (sine burst) |  | synthesized (MIT) |
 | dead.wav | dead-note noise burst |  | synthesized (MIT) |
+| keys-40-48.wav | electric piano, velocity 48 to 72 | 40 | jRhodes3c (1977 Rhodes Mark I) |
+| keys-40-73.wav | electric piano, velocity 73 to 95 | 40 | jRhodes3c (1977 Rhodes Mark I) |
+| keys-40-96.wav | electric piano, velocity 96 to 111 | 40 | jRhodes3c (1977 Rhodes Mark I) |
+| keys-45-48.wav | electric piano, velocity 48 to 72 | 45 | jRhodes3c (1977 Rhodes Mark I) |
+| keys-45-73.wav | electric piano, velocity 73 to 95 | 45 | jRhodes3c (1977 Rhodes Mark I) |
+| keys-45-96.wav | electric piano, velocity 96 to 111 | 45 | jRhodes3c (1977 Rhodes Mark I) |
+| keys-50-48.wav | electric piano, velocity 48 to 72 | 50 | jRhodes3c (1977 Rhodes Mark I) |
+| keys-50-73.wav | electric piano, velocity 73 to 95 | 50 | jRhodes3c (1977 Rhodes Mark I) |
+| keys-50-96.wav | electric piano, velocity 96 to 111 | 50 | jRhodes3c (1977 Rhodes Mark I) |
+| keys-55-48.wav | electric piano, velocity 48 to 72 | 55 | jRhodes3c (1977 Rhodes Mark I) |
+| keys-55-73.wav | electric piano, velocity 73 to 95 | 55 | jRhodes3c (1977 Rhodes Mark I) |
+| keys-55-96.wav | electric piano, velocity 96 to 111 | 55 | jRhodes3c (1977 Rhodes Mark I) |
+| keys-59-48.wav | electric piano, velocity 48 to 72 | 59 | jRhodes3c (1977 Rhodes Mark I) |
+| keys-59-73.wav | electric piano, velocity 73 to 95 | 59 | jRhodes3c (1977 Rhodes Mark I) |
+| keys-59-96.wav | electric piano, velocity 96 to 111 | 59 | jRhodes3c (1977 Rhodes Mark I) |
+| keys-62-48.wav | electric piano, velocity 48 to 72 | 62 | jRhodes3c (1977 Rhodes Mark I) |
+| keys-62-73.wav | electric piano, velocity 73 to 95 | 62 | jRhodes3c (1977 Rhodes Mark I) |
+| keys-62-96.wav | electric piano, velocity 96 to 111 | 62 | jRhodes3c (1977 Rhodes Mark I) |
+| keys-65-48.wav | electric piano, velocity 48 to 72 | 65 | jRhodes3c (1977 Rhodes Mark I) |
+| keys-65-73.wav | electric piano, velocity 73 to 95 | 65 | jRhodes3c (1977 Rhodes Mark I) |
+| keys-65-96.wav | electric piano, velocity 96 to 111 | 65 | jRhodes3c (1977 Rhodes Mark I) |
+| keys-71-48.wav | electric piano, velocity 48 to 95 | 71 | jRhodes3c (1977 Rhodes Mark I) |
+| keys-71-96.wav | electric piano, velocity 96 to 111 | 71 | jRhodes3c (1977 Rhodes Mark I) |
+| keys-76-48.wav | electric piano, velocity 48 to 95 | 76 | jRhodes3c (1977 Rhodes Mark I) |
+| keys-76-96.wav | electric piano, velocity 96 to 111 | 76 | jRhodes3c (1977 Rhodes Mark I) |

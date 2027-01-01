@@ -112,6 +112,8 @@ export interface RigOptions {
   readPdf?: PdfHost["read"];
   /** Called when a PDF read is canceled. */
   cancelPdf?: () => void;
+  /** The band of the Jam page; left out, there is none. */
+  band?: SessionDeps["band"];
   /** Makes an import host, in place of the one that answers at once; for tests where reads overlap. */
   importHost?: () => ImportHost;
 }
@@ -193,6 +195,7 @@ export function pendingRig(options: RigOptions = {}): SessionRig {
       ? { demoSheets: ["house-of-the-rising-sun.cho"].map((fileName) => ({ fileName, text: readFileSync(new URL(`../../src/assets/${fileName}`, import.meta.url), "utf8") })) }
       : {}),
     audio: () => audio,
+    ...(options.band === undefined ? {} : { band: options.band }),
     soundWatch: {
       running: () => sound.running,
       subscribe(listener) {

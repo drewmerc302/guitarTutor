@@ -251,6 +251,8 @@ export interface Practice extends PracticeFacade {
   openExercise(item: MadeItem): Outcome | null;
   /** Counts minutes of a song that sounded in the player into the history. */
   logSong(id: string, title: string, minutes: number, bpm: number): void;
+  /** The same for the band of the Jam page. */
+  logJam(title: string, minutes: number, bpm: number): void;
   /** A song was taken out of the library. */
   songGone(id: string): void;
   /** Reads again what the device keeps of the drills and the history, after a saved copy was put in their place. The page stays as it is. */
@@ -1841,12 +1843,14 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
     view.refresh();
   }
 
-  function logSong(id: string, title: string, minutes: number, bpm: number): void {
+  const logSong = (id: string, title: string, minutes: number, bpm: number): void => logMinutes(songDrill(id), title, "Songs", minutes, bpm);
+  const logJam = (title: string, minutes: number, bpm: number): void => logMinutes(`jam:${title}`, title, "Jam", minutes, bpm);
+
+  function logMinutes(drill: string, title: string, focus: string, minutes: number, bpm: number): void {
     const date = core.today();
-    const drill = songDrill(id);
     const found = entries.find((e) => e.drill === drill && e.date === date && !e.byHand);
     const entry: LoggedEntry =
-      found === undefined ? { id: core.deps.newId(), drill, date, title, focus: "Songs", minutes, from: bpm, to: bpm, byHand: false } : { ...found, minutes: found.minutes + minutes, to: bpm };
+      found === undefined ? { id: core.deps.newId(), drill, date, title, focus, minutes, from: bpm, to: bpm, byHand: false } : { ...found, minutes: found.minutes + minutes, to: bpm };
     keepEntries(found === undefined ? [...entries, entry] : entries.map((e) => (e === found ? entry : e)));
     core.updateProfile((p) => ({ ...p, practice: addSession(p.practice, date, minutes, entry.focus) }));
     view.refresh();
@@ -2944,6 +2948,7 @@ export function createPractice(core: Core, deps: PracticeDeps): Practice {
     openProgression,
     openExercise,
     logSong,
+    logJam,
     songGone(id) {
       if (lastSong === id) lastSong = null;
       if (strumSong !== id) return;

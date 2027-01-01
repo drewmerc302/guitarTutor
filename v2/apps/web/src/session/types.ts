@@ -1628,6 +1628,106 @@ export interface TunerCommands {
 
 export type TunerFacade = Facade<TunerState, TunerCommands>;
 
+// ---------------------------------------------------------------------------
+// The band to play over
+
+/** The players that can be turned off. */
+export type JamPart = "drums" | "bass" | "keys" | "guitars";
+export type JamShow = "scale" | "triads";
+/** Which note of the next chord to land on. */
+export type JamLand = "root" | "third" | "closest";
+export type JamNames = "notes" | "steps";
+
+/** A place on the neck. */
+export interface JamSpot {
+  string: StringNumber;
+  fret: FretNumber;
+}
+/** A note to play now: the root of the chord that sounds, another note of it, or one of the scale; `coming` is one of the next chord's triad. */
+export type JamNote = JamSpot & { is: "root" | "chord" | "scale" | "coming"; label: string | null };
+export interface JamMove {
+  from: JamSpot;
+  to: JamSpot;
+}
+
+export interface JamNeckState {
+  /** From the nut to fret 15. */
+  neck: NeckVM;
+  /** The frets of the box. */
+  from: FretNumber;
+  to: FretNumber;
+  notes: readonly JamNote[];
+  /** The same scale on the rest of the neck. */
+  elsewhere: readonly JamSpot[];
+  /** Where to land on the next chord, in the last bar before it; `held` is one that sounds well now too. */
+  goals: readonly (JamSpot & { label: string; held: boolean })[];
+  moves: readonly JamMove[];
+  /** The same in words. */
+  words: string;
+}
+
+export interface JamState {
+  /** `loading`: it starts as soon as the band's sounds are there. */
+  playing: "no" | "loading" | "yes";
+  /** Why it does not play. */
+  problem: string | null;
+  tonic: NoteName;
+  minor: boolean;
+  tonics: readonly { note: NoteName; label: string; on: boolean }[];
+  /** "A minor". */
+  keyLabel: string;
+  progressions: readonly Option<string>[];
+  progression: string;
+  tempo: number;
+  parts: Readonly<Record<JamPart, boolean>>;
+  /** A bar each. */
+  chords: readonly { name: string; numeral: string; notes: string }[];
+  /** The rounds from the top, and how full each is, of 100. */
+  form: readonly { name: string; full: number }[];
+  /** Where it is: the round, the chord, and the beat of its bar, all from 0. */
+  at: { round: number; chord: number; beat: number };
+  /** The next chord that is another one, and in how many beats it comes. */
+  next: { chord: number; beats: number };
+  show: JamShow;
+  land: JamLand;
+  names: JamNames;
+  /** The box, from 1, and how many there are; 0 where the scale has none on these strings. */
+  box: number;
+  boxes: number;
+  /** The next box with every round. */
+  boxMoves: boolean;
+  /** What the neck shows: "A minor pentatonic, box 1, frets 5 to 8". */
+  heading: string;
+  /** `null` where the scale has no box on these strings. */
+  neck: JamNeckState | null;
+}
+
+export interface JamCommands {
+  /** Starts the band from where it stands. The first time its sounds are loaded; the promise is there when it plays, or does not. */
+  start(): Promise<void>;
+  /** Stops it where it is. */
+  pause(): void;
+  backToStart(): void;
+  setKey(tonic: NoteName, minor: boolean): void;
+  setProgression(id: string): void;
+  /** 40 to 200. */
+  setTempo(bpm: number): void;
+  setPart(part: JamPart, on: boolean): void;
+  /** Goes to a chord of this round, or to a round. */
+  toChord(index: number): void;
+  toRound(index: number): void;
+  setShow(show: JamShow): void;
+  setLand(land: JamLand): void;
+  setNames(names: JamNames): void;
+  setBox(box: number): void;
+  setBoxMoves(on: boolean): void;
+}
+
+export type JamFacade = Facade<JamState, JamCommands> & {
+  /** How far it is at this moment, in beats: `round` into this round, and `left` to the next chord that is another one. For what moves with every frame. */
+  now(): { round: number; left: number };
+};
+
 /** Everything a screen may touch. */
 export interface ScreenSession {
   readonly play: PlayFacade;
@@ -1636,6 +1736,7 @@ export interface ScreenSession {
   readonly library: LibraryFacade;
   readonly shell: ShellFacade;
   readonly tuner: TunerFacade;
+  readonly jam: JamFacade;
 }
 
 /** The session as the app frame holds it. */

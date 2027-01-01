@@ -1,4 +1,6 @@
 export type { NeckGridOptions, NeckPan } from "./grid";
+export { LANDING_LINE, landingDash } from "./Landing";
+export type { NeckFollow } from "./Landing";
 export { LEAST_SPACING, MOST_SPACING, leastHeight, mostHeight, neckHeight, uprightLeast, uprightLength } from "./height";
 export { neckSize } from "./layout";
 export type { NeckMode } from "./look";

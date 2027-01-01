@@ -6,7 +6,7 @@
 
 import type { PdfHost } from "../import/pdfHost";
 import type { RuntimeDeps } from "../transport";
-import type { Microphone, NoMicrophone } from "../audio";
+import type { Band, BandParts, Microphone, NoMicrophone } from "../audio";
 import type { ImportHost } from "./host/importHost";
 import type { KeptNote } from "./kept";
 import type { AppStorage } from "./storage/types";
@@ -30,6 +30,9 @@ export interface SoundWatch {
 
 /** The microphone while it is open. */
 export type MicrophoneHost = Microphone;
+
+/** Makes a band that plays into the app's own volume. */
+export type MakeBand = (options: { readonly bpm: number; readonly parts: BandParts }) => Band;
 
 /** What one reader needs: an import host and a PDF host that are its own. */
 export interface ReaderHosts {
@@ -93,6 +96,11 @@ export interface SessionDeps {
   tabs?: { tell(): void; listen(heard: () => void): () => void };
   /** The audio engine, made on the first call and the same one ever after. */
   audio(): AudioHost;
+  /**
+   * Gets the band of the Jam page ready: what it gives makes one that plays at once. Its sounds are loaded the first time,
+   * and it rejects when they cannot be had. Left out, there is none.
+   */
+  band?(): Promise<MakeBand>;
   /** Asks for the microphone and opens it, in answer to a press, or says why there is none; never rejects. Left out, there is none. */
   microphone?(): Promise<MicrophoneHost | NoMicrophone>;
   /** New hosts, independent of those handed out before. No worker is made until a file is read. */

@@ -1,9 +1,10 @@
 /**
  * Converts the recorded sample sets into v2/apps/web/public/samples: the
  * Gretsch (a note every 3 semitones, two layers, two or three takes), the nylon
- * guitar (thinned to a sample every 2 to 3 semitones), the finger bass and
- * eight pieces of the Muldjord drum kit, plus the synthesized clicks and dead
- * note (src/audio/sampleFiles.ts), manifest.json, LICENSES.md and a copy of
+ * guitar (thinned to a sample every 2 to 3 semitones), the finger bass,
+ * eight pieces of the Muldjord drum kit and the middle of the jRhodes3c
+ * electric piano, plus the synthesized clicks and dead
+ * note (src/audio/sampleFiles.ts), manifest.json, keys.json, LICENSES.md and a copy of
  * each set's license in licenses/. Rerunnable: it removes the WAVs and
  * license copies it did not just write, nothing else.
  *
@@ -23,7 +24,8 @@ import { execFileSync } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { RECORDED_SETS, licensesMarkdown, manifestBytes, manifestFor, synthSampleFiles, type RecordedSet } from "../../src/audio/sampleFiles";
+import type { KeysEntry } from "../../src/audio/keysSamples";
+import { RECORDED_SETS, keysBytes, licensesMarkdown, manifestBytes, manifestFor, synthSampleFiles, type RecordedSet } from "../../src/audio/sampleFiles";
 import type { KitPiece, SampleEntry } from "../../src/audio/samples";
 import { SAMPLE_RATE } from "../../src/audio/synth";
 import { encodeWav } from "../../src/audio/wav";
@@ -353,6 +355,78 @@ function kit(): { takes: Take[]; layers: string[] } {
 }
 
 // ---------------------------------------------------------------------------
+// The electric piano
+
+/** The notes kept: what the band plays is between E2 and F#5. */
+const KEYS = { low: 40, high: 76 } as const;
+/** The velocity layers kept, by the softest velocity of each: under the first and over the last the nearest one is played. */
+const KEYS_LAYERS: readonly number[] = [48, 73, 96];
+const LETTERS: Readonly<Record<string, number>> = { c: 0, d: 2, e: 4, f: 5, g: 7, a: 9, b: 11 };
+
+/** A note by its name in the .sfz: c4 is 60. */
+function midiOf(name: string): number {
+  const m = /^([a-g])(#?)(-?\d+)$/.exec(name);
+  if (m === null) throw new Error(`no note: ${name}`);
+  return 12 * (Number(m[3]) + 1) + (LETTERS[m[1] as string] as number) + (m[2] === "#" ? 1 : 0);
+}
+
+/** The loop a FLAC carries over from its WAV, in samples: the `smpl` chunk in an APPLICATION block of id "riff". */
+function loopOf(bytes: Buffer): { rate: number; loop: readonly [number, number] } {
+  for (let at = 4; ; ) {
+    const head = bytes[at] as number;
+    const size = bytes.readUIntBE(at + 1, 3);
+    const body = bytes.subarray(at + 4, at + 4 + size);
+    if ((head & 127) === 2 && body.toString("latin1", 0, 8) === "riffsmpl") {
+      const d = body.subarray(12);
+      if (d.readUInt32LE(28) > 0) return { rate: bytes.readUIntBE(18, 3) >> 4, loop: [d.readUInt32LE(36 + 8), d.readUInt32LE(36 + 12) + 1] };
+    }
+    at += 4 + size;
+    if ((head & 128) !== 0) throw new Error("a recording of the electric piano has no loop");
+  }
+}
+
+/** PCM through ffmpeg: what goes in (a file, or floats on its input) as mono floats. */
+function floats(args: readonly string[], input?: Uint8Array): Float32Array<ArrayBuffer> {
+  const raw = execFileSync("ffmpeg", ["-v", "error", ...args, "-f", "f32le", "-acodec", "pcm_f32le", "-"], { maxBuffer: 1 << 30, ...(input === undefined ? {} : { input }) });
+  const out = new Float32Array(raw.byteLength / 4);
+  new Uint8Array(out.buffer).set(raw);
+  return out;
+}
+
+/**
+ * A recording of the piano in mono at the app's rate. Its loop is drawn out first, so that the resampling has no edge
+ * to ring at where it goes round; a few samples stay past it, for the browser to go smoothly round.
+ */
+function decodeLooped(path: string, rate: number, [start, end]: readonly [number, number]): Float32Array<ArrayBuffer> {
+  const x = floats(["-i", path, "-af", "pan=mono|c0=0.5*c0+0.5*c1"]);
+  const long = Float32Array.from({ length: end + Math.round(rate / 10) }, (_, i) => x[i < end ? i : start + ((i - start) % (end - start))] as number);
+  const y = floats(["-f", "f32le", "-ar", String(rate), "-ac", "1", "-i", "-", "-af", `aresample=${String(SAMPLE_RATE)}:filter_size=64:cutoff=0.95`], new Uint8Array(long.buffer));
+  return y.slice(0, Math.ceil((end / rate) * SAMPLE_RATE) + 8);
+}
+
+/** The electric piano: at the levels it was made with. */
+function piano(): { entry: KeysEntry; pcm: Float32Array<ArrayBuffer>; source: string }[] {
+  const dir = join(setsDir, (RECORDED_SETS.find((s) => s.id === "keys") as RecordedSet).folder, "jRhodes3c-looped-flac-sfz");
+  const kept = parseSfz(readFileSync(join(dir, "_jRhodes-stereo-looped.sfz"), "latin1"))
+    .map(({ op }) => ({
+      source: op.sample as string,
+      midi: midiOf(op.pitch_keycenter as string),
+      notes: [midiOf(op.lokey as string), midiOf(op.hikey as string)] as const,
+      velocities: [Number(op.lovel), Number(op.hivel ?? 127)] as const,
+    }))
+    .filter((r) => r.midi >= KEYS.low && r.midi <= KEYS.high && KEYS_LAYERS.includes(r.velocities[0]));
+  // The high notes have one recording for two layers.
+  return [...new Set(kept.map((r) => r.source))].map((source) => {
+    const mine = kept.filter((r) => r.source === source);
+    const { midi, notes } = mine[0] as (typeof mine)[number];
+    const velocities = [Math.min(...mine.map((r) => r.velocities[0])), Math.max(...mine.map((r) => r.velocities[1]))] as const;
+    const { rate, loop } = loopOf(readFileSync(join(dir, source)));
+    const at = (sample: number): number => Math.round((sample / rate) * 1e6) / 1e6;
+    return { entry: { file: `keys-${String(midi)}-${String(velocities[0])}.wav`, midi, notes, velocities, loop: [at(loop[0]), at(loop[1])] as const }, pcm: decodeLooped(join(dir, source), rate, loop), source };
+  });
+}
+
+// ---------------------------------------------------------------------------
 // Write
 
 if (!existsSync(setsDir)) throw new Error(`no sample sets at ${setsDir} (pass the folder as the first argument)`);
@@ -362,6 +436,7 @@ const electric = gretsch();
 const nylon = pitched("nylon", (r) => thin(r, 3));
 const bass = pitched("bass", (r) => r);
 const drums = kit();
+const keys = piano();
 const recorded = [...electric, ...nylon, ...bass, ...drums.takes];
 
 const manifest = manifestFor(recorded.map((t) => t.entry));
@@ -374,9 +449,18 @@ const files: { name: string; bytes: Uint8Array; seconds?: number; peak?: number;
     rmsDb: 20 * Math.log10(rms(t.pcm, 0, ms(400))),
     source: t.source,
   })),
+  ...keys.map((t) => ({
+    name: t.entry.file,
+    bytes: encodeWav(t.pcm, SAMPLE_RATE),
+    seconds: t.pcm.length / SAMPLE_RATE,
+    peak: peakOf(t.pcm),
+    rmsDb: 20 * Math.log10(rms(t.pcm, 0, ms(400))),
+    source: t.source,
+  })),
   ...synthSampleFiles(),
   { name: "manifest.json", bytes: manifestBytes(manifest) },
-  { name: "LICENSES.md", bytes: new TextEncoder().encode(licensesMarkdown(manifest)) },
+  { name: "keys.json", bytes: keysBytes(keys.map((t) => t.entry)) },
+  { name: "LICENSES.md", bytes: new TextEncoder().encode(licensesMarkdown(manifest, keys.map((t) => t.entry))) },
 ];
 
 const written = new Set(files.map((f) => f.name));
@@ -394,7 +478,7 @@ for (const s of RECORDED_SETS) copyFileSync(join(setsDir, s.folder, s.licenseFil
 
 const kb = (n: number): string => `${(n / 1024).toFixed(0).padStart(5)} KB`;
 const group = (name: string): string =>
-  name.startsWith("guitar-gretsch") ? "electric guitar" : name.startsWith("guitar-nylon") ? "nylon guitar" : name.startsWith("bass") ? "bass" : name.startsWith("drum") ? "drums" : "other";
+  name.startsWith("guitar-gretsch") ? "electric guitar" : name.startsWith("guitar-nylon") ? "nylon guitar" : name.startsWith("bass") ? "bass" : name.startsWith("drum") ? "drums" : name.startsWith("keys-") ? "electric piano" : "other";
 const totals = new Map<string, { count: number; bytes: number }>();
 for (const f of files) {
   const t = totals.get(group(f.name)) ?? { count: 0, bytes: 0 };

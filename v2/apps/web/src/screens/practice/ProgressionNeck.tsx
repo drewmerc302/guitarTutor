@@ -11,7 +11,7 @@ type StrumChordState = StrumProgression["chords"][number];
 /** Narrower than this the 15 frets are too close for their markers. */
 const LEAST_WIDTH = 720;
 /** From this height on the neck is drawn larger, up to the UI scale, rather than its strings further apart. */
-const USUAL_HEIGHT = 260;
+export const USUAL_HEIGHT = 260;
 
 /** How high the neck under the chords is, in pixels of the window: all of the room that is left, and 0 where that is too little for one. */
 export function useNeckHeight(strings: number): [RefObject<HTMLDivElement | null>, number] {
@@ -51,7 +51,7 @@ function heldIn(diagram: ChordDiagramVM | null): Held[] {
 }
 
 /** Where a string is held at a fret, in the unit box of the neck. */
-function placeOn(neck: NeckVM, string: number, fret: number): Point | null {
+export function placeOn(neck: NeckVM, string: number, fret: number): Point | null {
   const y = neck.stringLines.find((s) => s.string === string)?.line.from.y;
   const open = neck.openColumn;
   const x = fret === 0 ? (open === null ? undefined : open.x + open.w / 2) : neck.fretNumbers.find((n) => n.fret === fret)?.at.x;
@@ -84,7 +84,7 @@ function markersOf(neck: NeckVM, notes: readonly Held[], kind: MarkerVM["kind"],
 }
 
 /** The frets of the chosen part of the neck, over every string, from the nut or the wire before its first fret. */
-function areaOf(neck: NeckVM, { from, to }: { from: number; to: number }): Point[][] {
+export function areaOf(neck: NeckVM, { from, to }: { from: number; to: number }): Point[][] {
   const wire = (fret: number): number | undefined => (fret === 0 ? neck.nut?.line.from.x : neck.fretWires.find((w) => w.fret === fret)?.line.from.x);
   const [a, b] = [wire(from - 1), wire(to)];
   if (a === undefined || b === undefined) return [];

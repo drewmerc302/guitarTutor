@@ -27,6 +27,7 @@ describe("parseRoute", () => {
     for (const topic of ["scales", "songs", "keys"] as const) expect(parseRoute(topicHash(topic))).toEqual({ kind: "screen", screen: "practice", link: undefined, topic });
     expect(parseRoute("#/play/scales").kind).toBe("not-found");
     expect(parseRoute("#/progress")).toEqual({ kind: "screen", screen: "practice", link: undefined, progress: true });
+    expect(parseRoute("#/practice/jam")).toEqual({ kind: "screen", screen: "practice", link: undefined, jam: true });
     expect(parseRoute("#/practice/scale")).toEqual({ kind: "screen", screen: "practice", link: "scale" });
   });
 

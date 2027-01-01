@@ -43,9 +43,12 @@ function watchColumn(listener: () => void): () => void {
 
 const hasColumn = (): boolean => window.innerWidth > COLUMN_FROM * (parseFloat(getComputedStyle(document.documentElement).fontSize) || 16);
 
+/** Whether the choices have a column beside the page. */
+export const useColumn = (): boolean => useSyncExternalStore(watchColumn, hasColumn, () => false);
+
 /** Whether the column beside the page is the thin one: on touch, where fingers need large controls and a tablet has no room for a wide one. */
 export function useThin(): boolean {
-  const column = useSyncExternalStore(watchColumn, hasColumn, () => false);
+  const column = useColumn();
   return useDensity() === "touch" && column;
 }
 
