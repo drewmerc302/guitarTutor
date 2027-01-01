@@ -6,6 +6,7 @@ import { FingerKey } from "../practice/NeckKey";
 import { SaveHere, useGivenName } from "../practice/SaveHere";
 import { MarkerKey } from "./ExploreNeck";
 import { Help } from "./Help";
+import { PlayIn } from "./PlayIn";
 import { degreesNow, heard, rangeWords } from "./say";
 import { PAGE_FRETS, PAGES, WHOLE_FRETS, type Page, type Tight } from "./size";
 import { StatusRegion, useSay } from "./Status";
@@ -74,6 +75,7 @@ export function Toolbar({ state, commands, onCopy, tight, page, onPage }: Toolba
         <div className="explore-actions">
           <SaveHere />
           <Button onClick={onCopy}>Copy link</Button>
+          {state.type === "chord" && !state.designer.active ? <PlayIn chord={state.title} /> : null}
         </div>
       </div>
       <div className="explore-toolbar-group">

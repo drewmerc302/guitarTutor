@@ -1,6 +1,6 @@
 import type { ChordDiagramVM } from "@gt/contracts";
 import { useEffect, useLayoutEffect, useRef, type ReactNode, type RefObject } from "react";
-import { Choice } from "../../design";
+import { Choice, useLists } from "../../design";
 import { ChordDiagram } from "../../parts";
 import { useCommands, usePractice, usePracticeBeat, useShell, type PracticeState } from "../../session";
 import { useSay } from "./Status";
@@ -11,10 +11,14 @@ type StrumChordState = StrumProgression["chords"][number];
 /** The chord that sounds: the one thing of a progression that moves with the clicks. `null` when the preview is quiet. */
 const useSoundingChord = (): number | null => usePracticeBeat((b) => b.strumChord);
 
+/** Where the chords are with a shape pinned: none of the parts of the neck, but near that shape. */
+const NEAR = "near";
+
 /** How and where the chords of a progression or a song are played, and why it cannot be played. What the chords are is in the middle of the page. */
 export function ProgressionLane({ progression }: { readonly progression: StrumProgression }): ReactNode {
   const { practice } = useCommands();
-  const { shapes } = progression;
+  const { shapes, pinned } = progression;
+  const lists = useLists();
   return (
     <div className="practice-prog" data-part="progression">
       <Choice
@@ -39,7 +43,15 @@ export function ProgressionLane({ progression }: { readonly progression: StrumPr
           }}
         />
       )}
-      <Choice legend="Where on the neck" chips options={shapes.areas} value={shapes.area} onChange={(area) => practice.setProgressionShapes({ area })} />
+      <Choice<(typeof shapes.areas)[number]["value"] | typeof NEAR>
+        legend="Where on the neck"
+        chips
+        options={[...(pinned === null ? [] : [{ value: NEAR as typeof NEAR, label: lists ? `Near the ${pinned}` : `Near the pinned ${pinned}` }]), ...shapes.areas]}
+        value={pinned === null ? shapes.area : NEAR}
+        onChange={(area) => {
+          if (area !== NEAR) practice.setProgressionShapes({ area });
+        }}
+      />
       {progression.error === null || (progression.presetId === "own" && progression.chords.length === 0) ? null : (
         <p className="op-field-error" data-part="progression-error">
           {progression.error}

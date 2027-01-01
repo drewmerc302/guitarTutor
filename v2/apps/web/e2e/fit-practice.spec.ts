@@ -196,6 +196,15 @@ test("1024x768 touch: a progression keeps its boxes, its strum and its neck in t
   await page.getByRole("button", { name: "Edit Bm, box 4" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Remove" }).click();
   await expect(steps).toHaveText(["I", "IV", "V"]);
+  // A shape is pinned where its box is edited, for there is no room for a pin on every box: its own has the mark.
+  await page.getByRole("button", { name: "Edit G, box 2" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Pin this shape" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Close" }).click();
+  await expect(page.locator(".practice-box").nth(1).locator('[data-part="pinned"]')).toBeVisible();
+  await expect(page.getByLabel("Where on the neck")).toHaveValue("near");
+  expect(await places()).toEqual(still);
+  await page.getByLabel("Where on the neck").selectOption("low");
+  await expect(page.locator('[data-part="pinned"]')).toHaveCount(0);
   // The link to the saved practice is wider than Save: the row stays one row, and the neck where it is.
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByRole("link", { name: "In Saved practice" })).toBeVisible();

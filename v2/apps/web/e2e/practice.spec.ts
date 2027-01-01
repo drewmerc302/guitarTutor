@@ -436,6 +436,33 @@ test.describe("each kind of drill, playing", () => {
     await expect(page.locator('[data-part="chords"] svg[data-chord]')).toHaveCount(7);
   });
 
+  test("a chord is played in a progression: chosen with the keyboard, pinned with the others near it, moved along with the key, and let go of", async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await openPractice(page);
+    await goTopic(page, "chords");
+    await withSession(page, (s) => {
+      s.explore.commands.showChord("D7");
+      s.explore.commands.setLowestNote("3");
+      s.explore.commands.pickVoicing(2);
+    });
+    await page.getByRole("button", { name: "Play it in a progression" }).press("Enter");
+    const sheet = page.getByRole("dialog", { name: "Play this D7 in a progression" });
+    await expect(sheet.locator('[data-part="play-in"] > li')).toHaveCount(12);
+    await sheet.getByRole("button", { name: /^V7 Jazz turnaround in G/ }).press("Enter");
+    await expect(page).toHaveURL(/practice\/progressions$/);
+    await expect(sheet).toHaveCount(0);
+    const line = page.locator(".practice-prog-in");
+    await expect(line).toHaveText("in G major, near the pinned D7");
+    await expect(page.getByRole("radio", { name: "Near the pinned D7" })).toBeChecked();
+    await expect(page.getByRole("button", { name: "Pin D7, box 4" })).toHaveAttribute("aria-pressed", "true");
+    await page.getByRole("radiogroup", { name: "Key" }).getByText("A", { exact: true }).click();
+    await expect(line).toHaveText("in A major, near the pinned E7");
+    await page.getByRole("button", { name: "Unpin" }).press("Enter");
+    await expect(line).toHaveText("in A major");
+    await expect(page.getByRole("button", { name: "Pin E7, box 4" })).toBeFocused();
+    await expect(page.getByRole("radio", { name: "Low 1–5" })).toBeChecked();
+  });
+
   test("the click shows its beat in the grid, the bar and the time, and stops", async ({ page }) => {
     await openPractice(page);
     await pick(page, "Click");

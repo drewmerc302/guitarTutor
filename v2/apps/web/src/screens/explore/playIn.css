@@ -1,0 +1,110 @@
+/* The progressions that the chord on the neck can be played in, in a side sheet: a box for each, all of it one press. */
+
+.op .play-in-words {
+  margin: 0;
+  font-size: var(--op-text);
+  line-height: 1.4;
+}
+
+.op :is(.play-in, .play-in-chords) {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.op .play-in {
+  display: grid;
+  gap: calc(2.5 * var(--op-space));
+  margin-top: calc(3 * var(--op-space));
+}
+
+.op .play-in > li {
+  position: relative;
+  padding: calc(2 * var(--op-space)) calc(3 * var(--op-space)) calc(1.5 * var(--op-space));
+  border: var(--op-rule-edge) solid var(--op-ink);
+  border-radius: var(--op-corner);
+}
+
+.op .play-in > li:hover {
+  background: var(--op-hover);
+}
+
+.op .play-in-open {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 calc(2 * var(--op-space));
+  width: 100%;
+  margin: 0 0 2px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: 700 1.0625rem / 1.2 var(--op-font-text);
+  text-align: left;
+  cursor: pointer;
+}
+
+/* All of the box is the button. */
+.op .play-in-open::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: var(--op-corner);
+}
+
+.op .play-in-open:focus-visible {
+  outline: none;
+}
+
+.op .play-in-open:focus-visible::after {
+  outline: var(--op-mark) solid var(--op-ink);
+  outline-offset: var(--op-mark);
+}
+
+.op .play-in-open strong {
+  font: 850 var(--op-type-24) / 1.1 var(--op-font-display);
+}
+
+.op .play-in-open em {
+  margin-left: auto;
+  font-style: normal;
+  text-decoration: underline;
+}
+
+.op .play-in-chords {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(4.75rem, 1fr));
+  gap: 4px;
+}
+
+.op .play-in-chords > li {
+  padding: 3px 0 2px;
+  border-radius: var(--op-corner);
+  font: 700 1rem / 1.2 var(--op-font-text);
+  text-align: center;
+}
+
+.op .play-in-chords > li[data-held] {
+  background: var(--op-hover);
+  box-shadow: inset 0 0 0 1.5px var(--op-ink);
+}
+
+.op .play-in-chords > li > span {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  height: 1.25rem;
+}
+
+.op .play-in-chords .op-glyph {
+  width: 12px;
+  height: 15px;
+}
+
+.op .play-in-chords svg:not(.op-glyph) {
+  display: block;
+  width: 100%;
+  height: 5.25rem;
+}

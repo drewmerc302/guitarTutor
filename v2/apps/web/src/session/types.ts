@@ -72,6 +72,7 @@ import type { LabelGroup } from "./defaults";
 import type { BandPart } from "./band";
 import type { ClickSound } from "./clickSound";
 import type { FolderNames } from "./folderNames";
+import type { ProgressionFit } from "./fits";
 import type { ChordShapes, NeckArea } from "./shapes";
 import type { TrackRow } from "./trackChoice";
 
@@ -971,7 +972,9 @@ export interface PracticeState {
       startAt: number;
       /** How the chords are played, and what there is to choose. */
       shapes: ChordShapes & { stringSets: readonly { value: StringSet; label: string }[]; areas: readonly { value: NeckArea; label: string }[] };
-      /** The part of the neck, by its first and last fret. */
+      /** The name of the chord whose shape is pinned, with the others near it; `null` for none. */
+      pinned: string | null;
+      /** The part of the neck, by its first and last fret: that of the pinned shape where there is one. */
       area: { from: FretNumber; to: FretNumber };
       /** The neck the shapes are shown on: from the nut to past the highest part, and lying down whatever the setting. */
       neck: NeckVM;
@@ -1120,7 +1123,15 @@ export interface PracticeCommands {
   /** Counts a tapped song in beats half (0.5) or twice (2) as fast: the chords last as long as before. */
   countSong(times: 0.5 | 2): Outcome;
   /** How the chords are played: full or as triads, on which strings, and where on the neck. What sounds goes on in the new shapes. */
-  setProgressionShapes(patch: Partial<ChordShapes>): Outcome;
+  setProgressionShapes(patch: Partial<Omit<ChordShapes, "pin">>): Outcome;
+  /** Pins the shape in the box: it stays, wherever its chord comes, and the other chords are in the shapes nearest to it. One is pinned at a time. */
+  pinProgressionShape(box: number): Outcome;
+  /** Lets go of the pinned shape: the chords are back in the part of the neck that was chosen. */
+  unpinProgressionShape(): void;
+  /** The common progressions that the chord on the neck is a chord of, with the shapes round the one that is held. None for a view that is not a chord. */
+  progressionsWithChord(): readonly ProgressionFit[];
+  /** Opens one of them on the page of the progressions, with the shape pinned. */
+  playChordIn(fit: Pick<ProgressionFit, "presetId" | "key" | "pin">): Outcome;
   /** Ticks or unticks "can play this" for a pattern. */
   toggleDone(patternId: string): void;
   /** Opens the drill on the page in the player: its exercise, its strumming (the chord, or the progression; a song at the place and the tempo it has here) or its twelve keys. A click has nothing to open and is refused. */
@@ -1230,6 +1241,8 @@ export interface ProgressionBox {
   diagram: ChordDiagramVM | null;
   /** The shape in use and how many there are to go through, counted from 1; `null` where there is one at most. */
   shape: { at: number; of: number } | null;
+  /** Its shape is the pinned one. */
+  pinned: boolean;
   /** Scales that fit the chord, best first. */
   scales: readonly string[];
 }

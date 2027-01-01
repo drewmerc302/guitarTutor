@@ -1,6 +1,6 @@
 import type { ChordQualityId, KeyMode, NoteName } from "@gt/contracts";
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { Button, ChoiceButton, inertWhen, Select, Stepper, TextField, Tick, useDensity } from "../../design";
+import { Button, ChoiceButton, Glyph, inertWhen, Select, Stepper, TextField, Tick, useDensity } from "../../design";
 import { safeText } from "../../design/text";
 import { ChordDiagram, Sheet } from "../../parts";
 import { BAND_STEP, MAX_BARS, useCommands, usePractice, usePracticeBeat, useShell, type Outcome, type ProgressionBox } from "../../session";
@@ -32,6 +32,21 @@ function useSayDone(): (r: Outcome, done: string) => void {
   return (r, done) => {
     if (r.ok) say(done);
     else if (r.reason !== "too-many-chords") say(r.message);
+  };
+}
+
+/** Pins the shape of a box, or lets go of it where it is the pinned one, and says so. */
+function usePin(): (box: ProgressionBox, index: number) => void {
+  const { practice } = useCommands();
+  const sayDone = useSayDone();
+  const say = useSay();
+  return (box, index) => {
+    if (!box.pinned) {
+      sayDone(practice.pinProgressionShape(index), `Pinned ${box.name}. The other chords are near it`);
+      return;
+    }
+    practice.unpinProgressionShape();
+    say(`Unpinned ${box.name}`);
   };
 }
 
@@ -303,7 +318,7 @@ const CIRCLE = "circle";
 
 /** Where the column is thin: the progression, its key and the chords to add as lists in one row, so that the music has the rest of the page. Its steps are on the boxes under it. */
 function ListsRow({ progression }: { readonly progression: StrumProgression }): ReactNode {
-  const { key: own, palette, saved, name, keyLabel } = progression;
+  const { key: own, palette, saved, name, keyLabel, pinned } = progression;
   const { practice } = useCommands();
   const { common, others, own: hasOwn, at, choose } = usePresets(progression);
   const add = useAdd();
@@ -313,7 +328,7 @@ function ListsRow({ progression }: { readonly progression: StrumProgression }): 
   return (
     <div className="practice-prog-row practice-prog-head practice-prog-lists">
       <h2 className="op-hidden" data-part="drill-name">
-        {`${name} in ${keyLabel}`}
+        {`${name} in ${keyLabel}${pinned === null ? "" : `, near the pinned ${pinned}`}`}
       </h2>
       <Select
         label="Progression"
@@ -416,14 +431,24 @@ function PresetRow({ progression }: { readonly progression: StrumProgression }):
 
 /** The progression on the page, its steps first and large, the one that sounds marked; and what is done with all of the boxes. */
 function NameRow({ progression, here }: { readonly progression: StrumProgression; readonly here: number }): ReactNode {
-  const { name, keyLabel } = progression;
+  const { name, keyLabel, pinned } = progression;
+  const { practice } = useCommands();
+  const say = useSay();
+  const unpin = (): void => {
+    // The button goes away with the focus on it: the pin of that chord has it then, and on touch, where that is only a mark, its box.
+    const on = document.querySelector<HTMLElement>(".practice-box-pin[data-on]");
+    (on instanceof HTMLButtonElement ? on : on?.closest(".practice-box")?.querySelector<HTMLElement>(".practice-box-play"))?.focus();
+    practice.unpinProgressionShape();
+    say(`Unpinned ${pinned ?? ""}`);
+  };
   return (
     <div className="practice-prog-row practice-prog-head">
       <Steps progression={progression} here={here} />
       <h2 className="practice-prog-title" data-part="drill-name">
         {name}
       </h2>
-      <p className="practice-prog-in">{`in ${keyLabel}`}</p>
+      <p className="practice-prog-in">{pinned === null ? `in ${keyLabel}` : `in ${keyLabel}, near the pinned ${pinned}`}</p>
+      {pinned === null ? null : <Button onClick={unpin}>Unpin</Button>}
       <Keep progression={progression} />
     </div>
   );
@@ -558,6 +583,7 @@ function Boxes({ thin, progression, sounding, here, after, drag }: { readonly th
   const { practice } = useCommands();
   const say = useSay();
   const sayDone = useSayDone();
+  const pin = usePin();
   const { boxes, startAt } = progression;
   const { lane } = drag;
   const touch = useDensity() === "touch";
@@ -649,6 +675,19 @@ function Boxes({ thin, progression, sounding, here, after, drag }: { readonly th
                   <span aria-hidden="true">{"\u2715"}</span>
                 </button>
               )}
+              {/* A finger has no room for one on every box: there it is in the sheet of Edit, and the box that is pinned has the mark. */}
+              {box.diagram === null ? null : touch ? (
+                box.pinned ? (
+                  <span className="practice-box-pin" data-on="" data-part="pinned">
+                    <Glyph name="pin" />
+                    <span className="op-hidden">Pinned</span>
+                  </span>
+                ) : null
+              ) : (
+                <button type="button" className="practice-box-pin" aria-pressed={box.pinned} data-on={box.pinned ? "" : undefined} aria-label={`Pin ${box.name}, box ${String(i + 1)}`} title={box.pinned ? "Unpin this shape" : "Pin this shape: the other chords come near it"} onClick={() => pin(box, i)}>
+                  <Glyph name="pin" />
+                </button>
+              )}
               {box.diagram === null ? (
                 <p className="practice-box-none">{`${box.name} cannot be played in this tuning.`}</p>
               ) : (
@@ -714,6 +753,7 @@ function EditBox({ box, index, boxes, onMoved, onRemove }: { readonly box: Progr
   const capo = useShell((s) => s.instrument.capo);
   const say = useSay();
   const sayDone = useSayDone();
+  const pin = usePin();
   const move = (by: -1 | 1): void => {
     const to = index + by;
     if (to < 0 || to >= boxes.length) return;
@@ -724,10 +764,17 @@ function EditBox({ box, index, boxes, onMoved, onRemove }: { readonly box: Progr
   return (
     <div className="practice-prog-edit" data-part="edit-box">
       {box.diagram === null ? null : <ChordDiagram vm={box.diagram} size="large" bare placed capo={capo} />}
-      {box.shape === null ? null : (
+      {box.diagram === null ? null : (
         <div className="practice-prog-row">
-          <Button onClick={() => practice.nextProgressionShape(index)}>Next shape</Button>
-          <span data-part="shape">{`Shape ${String(box.shape.at)} of ${String(box.shape.of)}`}</span>
+          <ChoiceButton pressed={box.pinned} onClick={() => pin(box, index)}>
+            Pin this shape
+          </ChoiceButton>
+          {box.shape === null ? null : (
+            <>
+              <Button onClick={() => practice.nextProgressionShape(index)}>Next shape</Button>
+              <span data-part="shape">{`Shape ${String(box.shape.at)} of ${String(box.shape.of)}`}</span>
+            </>
+          )}
         </div>
       )}
       <Stepper

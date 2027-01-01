@@ -34,6 +34,7 @@ export type { TrackRow } from "./trackChoice";
 export type { AllCommands, FacadeHook, FacadeView } from "./react";
 export type * from "./types";
 export { MAX_BARS } from "./progression";
+export type { ProgressionFit } from "./fits";
 export { LIST_NAME_CHARS } from "./lists";
 export { namesFromFolders, type FolderNames } from "./folderNames";
 export { artistKey, fileKey, songKey } from "./songKey";

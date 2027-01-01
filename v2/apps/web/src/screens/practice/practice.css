@@ -1141,6 +1141,44 @@
   fill: currentcolor;
 }
 
+/* Under the dots: the shape of the box stays, and the others come near it. In ink where it does. */
+.op .practice-box-pin {
+  position: absolute;
+  top: 60%;
+  left: 5px;
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  width: 26px;
+  height: 28px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--op-corner);
+  background: none;
+  color: var(--op-ink);
+}
+
+.op button.practice-box-pin {
+  cursor: pointer;
+}
+
+.op .practice-box-pin .op-glyph {
+  width: 14px;
+  height: 18px;
+}
+
+.op :is(.practice-box-pin[data-on], button.practice-box-pin:hover) {
+  background: var(--op-ink);
+  color: var(--op-paper);
+}
+
+@media (forced-colors: active) {
+  .op .practice-box-pin[data-on] {
+    border: 2px solid;
+  }
+}
+
 .op .practice-box > :not(.practice-box-play) {
   z-index: 1;
 }
@@ -1376,6 +1414,13 @@
 
 .op .explore[data-density="touch"] .practice-box-foot {
   height: 2.75rem;
+}
+
+/* Clear of the larger button under it. */
+.op .explore[data-density="touch"] .practice-box-pin {
+  top: calc(50% + 15px);
+  width: 24px;
+  height: 24px;
 }
 
 .op .explore[data-density="touch"] .practice-box[data-at="start"] .practice-box-tag {
