@@ -13,6 +13,8 @@ import { leastTarget } from "./support/layout";
  */
 test.use({ viewport: { width: 1180, height: 820 }, deviceScaleFactor: 1 });
 
+/** The day the songs in the pictures were added: a row shows its date. */
+const PICTURED = new Date("2026-12-30T12:00:00");
 const SNAPSHOT = { animations: "disabled", maxDiffPixels: 100 } as const;
 
 const fixture = (name: string): Buffer => readFileSync(new URL(`../../../fixtures/${name}/source.atex`, import.meta.url));
@@ -177,6 +179,7 @@ test.describe("an empty library", () => {
 
 test.describe("the list", () => {
   test("shows the songs, and what was saved while practicing on a page of its own; the verb opens it", async ({ page }) => {
+    await page.clock.setFixedTime(PICTURED);
     await openApp(page, { fixtures: ["blues-12bar-bm", "drop-d-capo2", "seven-string"] });
     await withSession(page, (s) => {
       s.practice.commands.openOwnProgression();
@@ -420,6 +423,7 @@ test.describe("the list", () => {
 
 test.describe("adding a file", () => {
   test("shows the format, the tracks and how far to trust it, then adds it on Add", async ({ page }) => {
+    await page.clock.setFixedTime(PICTURED);
     await openApp(page, { fixtures: ["blues-12bar-bm"] });
     await withSession(page, (s) => s.shell.commands.dismissToast());
     await choose(page, file("Bends and trouble.atex", OPEN_BENDS));
