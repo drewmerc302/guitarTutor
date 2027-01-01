@@ -2,11 +2,11 @@
 
 **Try it: [guitar.drewmerc.com](https://guitar.drewmerc.com)**. Free, with nothing to install.
 
-A guitar practice app that runs in the browser, on a computer, an iPad or a phone held sideways. Learn your first chords and songs, work on scales and chords all over the neck, and open a Guitar Pro file or a PDF tab to watch every note on an animated neck as the song plays.
+A guitar practice app that runs in the browser, on a computer, an iPad or a phone held sideways. Learn your first chords and songs, work on scales and chords all over the neck, solo over a band, and open a Guitar Pro file or a PDF tab to watch every note on an animated neck as the song plays.
 
 Your songs, your practice and your settings stay on your device. There are no accounts.
 
-<img src="docs/screenshots/v2/hub.png" alt="Practice: a band for playing along with your own files, the beginner row Just the basics, and eight cards from Chords to All 12 keys" />
+<img src="docs/screenshots/v2/hub.png" alt="Practice: a band for playing along with your own files, the beginner row Just the basics, and nine cards from Chords to All 12 keys" />
 
 **Practice** is the page above. It goes from the first chords at the top to the whole neck below. **Songs** holds your own files and the player they open in.
 
@@ -62,7 +62,7 @@ The tuner is on each of these pages and on the metronome. It plays the tone of a
 - 41 scales in any key, tuning or capo position, as CAGED shapes, pentatonic boxes, three notes per string, diagonals or the whole neck.
 - What is on the neck is the drill: press Start and it plays, with the tab under it.
 - Save it under a name and open it again later, or copy a link to it.
-- Generate PDF makes a printable sheet of the lesson on the page: the neck, the notes and the tab. Every other page of Practice has it too, except the metronome and the beginner pages.
+- Generate PDF makes a printable sheet of the lesson on the page: the neck, the notes and the tab. Every other page of Practice has it too, except Jam, the metronome and the beginner pages.
 - Twelve patterns (thirds, groups of four, string skipping and more), with accents, rhythm, direction, picking, hammer-ons and pull-offs.
 - A click with an optional count-in on every round, and a tempo that can climb by itself.
 
@@ -115,6 +115,21 @@ The tuner is on each of these pages and on the metronome. It plays the tone of a
   <tr>
     <td width="50%" valign="top"><img src="docs/screenshots/v2/practice-progression-triads.png" alt="Progressions: the twelve-bar blues as triads on the D, G and B strings in the middle of the neck" /><br /><b>The same blues as triads, on the strings and the area you pick</b></td>
     <td width="50%" valign="top"><img src="docs/screenshots/v2/practice-circle.png" alt="The circle of fifths in A major, with the chords of the key lit" /><br /><b>The circle of fifths: press a chord of the key to add it</b></td>
+  </tr>
+</table>
+
+### Jam
+
+- A band to solo over: drums, bass, electric piano and guitars. Pick any key, minor or major, one of three chord progressions for it, and a tempo. There is one style so far, a ballad.
+- The song builds from a quiet intro through verses and choruses, and plays on until you pause it. Press a part or a chord to go there, or turn off any player.
+- The neck follows the chords: the root of the chord now is dark, its other notes are yellow, and the rest of the pentatonic scale is white. Or show only the triad on the top three strings.
+- The note to land on next has a dashed blue line round it, which closes over the last bar before the chord changes. Aim for the root, the third or the closest note of the next chord.
+- Stay in one of five places on the neck, or move to another each round.
+
+<table>
+  <tr>
+    <td width="50%" valign="top"><img src="docs/screenshots/v2/practice-jam.png" alt="Jam: a ballad in A minor, Am now and F next, with the A minor pentatonic box 1 on the neck and a half closed line round each F to land on" /><br /><b>A ballad in A minor, with each F to land on when the chord changes</b></td>
+    <td width="50%" valign="top"><img src="docs/screenshots/v2/practice-jam-triads.png" alt="Jam: the same ballad with only the A minor triad on strings 1 to 3, and the F to land on next" /><br /><b>The same ballad, with only the triad of each chord</b></td>
   </tr>
 </table>
 
